@@ -67,11 +67,12 @@ class TeacherLiveAnalyticsResponse(BaseModel):
     status: str
     total_participants: int
     camera_active_count: int
-    avg_engagement: float
-    avg_focus: float
-    avg_confusion: float
-    avg_distraction: float
-    avg_cognitive_load: float
+    has_telemetry: bool = False
+    avg_engagement: Optional[float] = None
+    avg_focus: Optional[float] = None
+    avg_confusion: Optional[float] = None
+    avg_distraction: Optional[float] = None
+    avg_cognitive_load: Optional[float] = None
     engagement_timeline: List[Dict[str, Any]]
     heatmap_timeline: List[Dict[str, Any]]
     student_cards: List[Dict[str, Any]]

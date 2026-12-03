@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Activity, ShieldCheck, Zap, Bot } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Activity } from 'lucide-react';
 
 export interface HeroSlide {
   id: number;
@@ -91,7 +91,7 @@ export const HeroCarousel: React.FC = () => {
 
   return (
     <div
-      className="relative rounded-md overflow-hidden border border-[#26323A] bg-[#080B0F] group"
+      className="relative rounded-2xl overflow-hidden border border-[#2C312E] bg-[#121413] group"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
@@ -112,25 +112,25 @@ export const HeroCarousel: React.FC = () => {
               className="w-full h-full object-cover"
             />
             {/* Scrim Overlay */}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#080B0F] via-[#080B0F]/50 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-[#121413] via-[#121413]/55 to-transparent" />
           </div>
         ))}
 
         {/* Diagnostic Telemetry HUD Overlays (Upper Right) */}
         <div className="absolute top-4 right-4 z-20 flex flex-col items-end space-y-1 font-mono text-[10px]">
-          <div className="bg-[#080B0F]/90 backdrop-blur-md px-2.5 py-1 border border-[#26323A] rounded flex items-center space-x-2 text-[#22D3EE]">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#22D3EE] animate-pulse"></span>
+          <div className="bg-[#121413]/90 backdrop-blur-md px-2.5 py-1 border border-[#2C312E] rounded flex items-center space-x-2 text-[#E6A65D]">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#E76F45] animate-pulse"></span>
             <span className="font-bold">LIVE TELEMETRY</span>
-            <span className="text-slate-400">|</span>
+            <span className="text-[#A39B8E]">|</span>
             <span>{slide.telemetry.fps} FPS</span>
           </div>
 
           <div className="flex items-center space-x-1.5">
-            <div className="bg-[#080B0F]/90 backdrop-blur-md px-2 py-0.5 border border-[#26323A] rounded text-[#22D3EE] font-bold">
-              ATTENTION <span className="text-white">{slide.telemetry.attention}%</span>
+            <div className="bg-[#121413]/90 backdrop-blur-md px-2 py-0.5 border border-[#2C312E] rounded text-[#D9A441] font-bold">
+              ATTENTION <span className="text-[#F4EBDD]">{slide.telemetry.attention}%</span>
             </div>
-            <div className="bg-[#080B0F]/90 backdrop-blur-md px-2 py-0.5 border border-[#26323A] rounded text-[#F59E0B] font-bold">
-              CONFUSION <span className="text-white">{slide.telemetry.confusion}%</span>
+            <div className="bg-[#121413]/90 backdrop-blur-md px-2 py-0.5 border border-[#2C312E] rounded text-[#E76F45] font-bold">
+              CONFUSION <span className="text-[#F4EBDD]">{slide.telemetry.confusion}%</span>
             </div>
           </div>
         </div>
@@ -138,27 +138,27 @@ export const HeroCarousel: React.FC = () => {
 
       {/* Slide Captions & Navigation Controls (Lower Area) */}
       <div className="absolute bottom-0 left-0 right-0 p-6 z-20 space-y-3">
-        <div className="inline-flex items-center space-x-2 px-2.5 py-0.5 border border-[#22D3EE]/40 bg-[#080B0F]/90 text-[#22D3EE] text-[10px] font-mono font-bold tracking-wider rounded">
+        <div className="inline-flex items-center space-x-2 px-2.5 py-0.5 border border-[#E76F45]/40 bg-[#121413]/90 text-[#F0835A] text-[10px] font-mono font-bold tracking-wider rounded">
           <Activity className="w-3 h-3" />
           <span>{slide.badge}</span>
-          <span className="text-slate-400">•</span>
-          <span className="text-slate-300">{slide.telemetry.mode}</span>
+          <span className="text-[#A39B8E]">•</span>
+          <span className="text-[#E5DCCD]">{slide.telemetry.mode}</span>
         </div>
 
         <div className="space-y-1 max-w-lg">
-          <h3 className="text-2xl font-extrabold text-white leading-tight">
+          <h3 className="text-2xl font-extrabold text-[#F4EBDD] leading-tight">
             {slide.title}
           </h3>
-          <p className="text-xs text-slate-300 leading-relaxed font-sans">
+          <p className="text-xs text-[#E5DCCD]/85 leading-relaxed font-sans">
             {slide.description}
           </p>
         </div>
 
         {/* Carousel Bottom Control Bar */}
-        <div className="pt-2 flex items-center justify-between border-t border-[#26323A]">
+        <div className="pt-2 flex items-center justify-between border-t border-[#2C312E]">
           {/* Telemetry Counter */}
-          <div className="font-mono text-xs text-slate-400 font-bold flex items-center space-x-1">
-            <span className="text-[#22D3EE]">0{currentIndex + 1}</span>
+          <div className="font-mono text-xs text-[#A39B8E] font-bold flex items-center space-x-1">
+            <span className="text-[#E6A65D]">0{currentIndex + 1}</span>
             <span>/</span>
             <span>0{HERO_SLIDES.length}</span>
           </div>
@@ -170,7 +170,7 @@ export const HeroCarousel: React.FC = () => {
                 key={i}
                 onClick={() => setCurrentIndex(i)}
                 className={`h-1.5 transition-all duration-300 rounded-sm ${
-                  i === currentIndex ? 'w-6 bg-[#22D3EE]' : 'w-2 bg-slate-600 hover:bg-slate-400'
+                  i === currentIndex ? 'w-6 bg-[#E76F45]' : 'w-2 bg-[#3B423E] hover:bg-[#A39B8E]'
                 }`}
                 title={`Slide ${i + 1}`}
               />
@@ -181,14 +181,14 @@ export const HeroCarousel: React.FC = () => {
           <div className="flex items-center space-x-1">
             <button
               onClick={handlePrev}
-              className="p-1.5 rounded bg-[#11171D] border border-[#26323A] text-slate-300 hover:text-white hover:border-[#22D3EE] transition-colors"
+              className="p-1.5 rounded bg-[#1C1F1D] border border-[#2C312E] text-[#E5DCCD] hover:text-[#F4EBDD] hover:border-[#E76F45] transition-colors"
               title="Previous"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               onClick={handleNext}
-              className="p-1.5 rounded bg-[#11171D] border border-[#26323A] text-slate-300 hover:text-white hover:border-[#22D3EE] transition-colors"
+              className="p-1.5 rounded bg-[#1C1F1D] border border-[#2C312E] text-[#E5DCCD] hover:text-[#F4EBDD] hover:border-[#E76F45] transition-colors"
               title="Next"
             >
               <ChevronRight className="w-4 h-4" />

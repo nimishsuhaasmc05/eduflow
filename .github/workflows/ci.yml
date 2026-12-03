@@ -1,0 +1,145 @@
+name: EduFlow CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-tests:
+    name: Backend Pytest Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Run backend tests
+        working-directory: backend
+        env:
+          ENVIRONMENT: test
+          SECRET_KEY: ci-test-secret-key-not-for-production
+          DATABASE_URL: sqlite:///./ci_test.db
+          AUTO_CREATE_TABLES: "true"
+        run: python -m pytest . -q
+
+  frontend-checks:
+    name: Frontend Lint, Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Verify frontend ONNX models, configs, WASM runtime, and test fixtures
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib
+          required = {
+              "frontend/public/models/affectnet_enet_b0_dual.onnx": "aef149e3a2c3407bef2a6b8a4b95b2bef87e251b378115f7e746bb29164ea054",
+              "frontend/public/models/candidate_b_g_raw.onnx": "9403d179140ddc135615006cb512d2457275c05ffbd1d61fc81ad6d6af132d4c",
+              "frontend/public/wasm/ort-wasm-simd-threaded.jsep.wasm": None,
+              "frontend/public/wasm/ort-wasm-simd-threaded.jsep.mjs": None,
+              "ml/experiments/candidate_c_v2a_expanded_112subj/c_v2a_expanded_parity_fixtures.json": None,
+              "ml/experiments/candidate_e_ordinal_uncertainty/verified_dataset_manifest.csv": None,
+              "ml/experiments/candidate_e_expanded_112subj/e_expanded_parity_fixtures.json": None,
+              "scratch/phase4_test_vectors.json": None,
+          }
+          for rel, expected_sha in required.items():
+              p = pathlib.Path("..") / rel
+              if not p.is_file():
+                  raise SystemExit(f"Missing required CI artifact: {rel}")
+              data = p.read_bytes()
+              if data.startswith(b"version https://git-lfs.github.com/spec/v1"):
+                  raise SystemExit(f"Unfetched Git LFS pointer (run git lfs pull): {rel}")
+              if expected_sha:
+                  actual = hashlib.sha256(data).hexdigest()
+                  if actual != expected_sha:
+                      raise SystemExit(f"SHA-256 mismatch for {rel}: expected {expected_sha}, got {actual}")
+          print("All required frontend ONNX/WASM/fixture artifacts verified.")
+          PY
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run Vite production build
+        run: npm run build
+
+      - name: Run frontend unit and parity tests
+        run: npm test
+
+  ml-inference-validation:
+    name: ML Inference Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install ML and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install onnxruntime
+
+      - name: Download pretrained AffectNet PyTorch weights and verify ONNX artifacts
+        run: |
+          python ml/models/download_weights.py enet_b0_8_va_mtl
+          python - <<'PY'
+          import hashlib, pathlib
+          required = {
+              "ml/models/weights/enet_b0_8_va_mtl.pt": "b7b9522ec6062d94919ef5cf620b561bc0320c8d03c88a807b95accb0da3d600",
+              "ml/models/weights/affectnet_enet_b0.onnx": "23cafa0f1d488bd959316205e24aa0d49c230ed699141019aad94731a89d83a5",
+          }
+          for rel, expected_sha in required.items():
+              p = pathlib.Path(rel)
+              if not p.is_file():
+                  raise SystemExit(f"Missing required ML artifact: {rel}")
+              data = p.read_bytes()
+              if data.startswith(b"version https://git-lfs.github.com/spec/v1"):
+                  raise SystemExit(f"Unfetched Git LFS pointer (run git lfs pull): {rel}")
+              actual = hashlib.sha256(data).hexdigest()
+              if actual != expected_sha:
+                  raise SystemExit(f"SHA-256 mismatch for {rel}: expected {expected_sha}, got {actual}")
+          print("All required ML weight & ONNX artifacts verified.")
+          PY
+
+      - name: Run AffectNet ONNX validation tests
+        run: python -m pytest ml/tests/test_affectnet_validation.py -q

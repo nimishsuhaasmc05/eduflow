@@ -9,35 +9,61 @@ export default {
     extend: {
       colors: {
         background: {
-          DEFAULT: '#0B0F17',
-          card: '#131B2A',
-          hover: '#1B263B',
-          glass: 'rgba(19, 27, 42, 0.75)'
+          DEFAULT: '#121413',
+          card: '#1C1F1D',
+          hover: '#242825',
+          glass: 'rgba(28, 31, 29, 0.82)',
+          light: '#F4EBDD',
+          'light-tint': '#EFE3D0',
+          'light-card': '#FAF6EE',
+          'light-border': '#E2D5C1',
+          'light-border-subtle': '#D5C5AE',
         },
         brand: {
-          primary: '#6366F1',   // Indigo
-          secondary: '#8B5CF6', // Purple
-          cyan: '#06B6D4',      // Vibrant Cyan
-          accent: '#10B981',    // Emerald Green
-          warning: '#F59E0B',   // Amber
-          danger: '#EF4444'     // Rose
+          terracotta: '#E76F45',
+          'terracotta-deep': '#D45B32',
+          'terracotta-bright': '#F0835A',
+          forest: '#253B35',
+          saffron: '#D9A441',
+          amber: '#E6A65D',
+          ivory: '#F4EBDD',
+          sand: '#EFE3D0',
+          cream: '#FAF6EE',
+          ink: '#1D2421',
+          'ink-body': '#2D3632',
+          'ink-muted': '#5C6660',
+          graphite: '#121413',
+          'graphite-card': '#1C1F1D',
+          'graphite-border': '#2C312E',
+          primary: '#E76F45',
+          secondary: '#253B35',
+          accent: '#D9A441',
+          warning: '#D9A441',
+          danger: '#E11D48',
         },
         affect: {
-          attention: '#3B82F6',
-          confusion: '#F59E0B',
+          attention: '#253B35',
+          confusion: '#D9A441',
           boredom: '#8B5CF6',
           engagement: '#10B981',
-          distraction: '#EF4444',
-          cognitive: '#EC4899'
+          distraction: '#E76F45',
+          cognitive: '#EC4899',
         }
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['"Outfit"', '"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        'glow-cyan': '0 0 25px rgba(6, 182, 212, 0.35)',
+        'warm-sm': '0 4px 18px -8px rgba(37, 59, 53, 0.14)',
+        'warm-md': '0 14px 36px -14px rgba(37, 59, 53, 0.2)',
+        'warm-lg': '0 24px 60px -20px rgba(37, 59, 53, 0.24)',
+        'glow-terracotta': '0 0 28px -4px rgba(231, 111, 69, 0.42)',
+        'glow-amber': '0 0 25px rgba(217, 164, 65, 0.35)',
         'glow-purple': '0 0 25px rgba(139, 92, 246, 0.35)',
-        'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.37)'
+        'card-3d': '0 10px 30px -10px rgba(0, 0, 0, 0.7), 0 20px 40px -15px rgba(231, 111, 69, 0.14)',
+        'glass': '0 8px 32px 0 rgba(37, 59, 53, 0.12)',
       }
     },
   },

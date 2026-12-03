@@ -84,6 +84,26 @@ export const getYouTubeEmbedUrl = (url?: string | null, startSeconds: number = 0
 };
 
 /**
+ * Derives a safe non-negative chapter seek offset (in seconds) from explicit
+ * module metadata (`timestamp_seconds`, `start_time`, or `start_time_seconds`).
+ * Never invents hardcoded single-course offsets.
+ */
+export const deriveModuleStartOffset = (module?: {
+  timestamp_seconds?: number | null;
+  start_time?: number | null;
+  start_time_seconds?: number | null;
+} | null): number => {
+  if (!module) return 0;
+  const candidates = [module.timestamp_seconds, module.start_time, module.start_time_seconds];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 0) {
+      return Math.floor(candidate);
+    }
+  }
+  return 0;
+};
+
+/**
  * Returns standard YouTube watch URL for a given link or video ID with optional timestamp.
  */
 export const getYouTubeWatchUrl = (url?: string | null, startSeconds: number = 0): string | null => {

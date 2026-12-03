@@ -1,22 +1,31 @@
-import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { NavLink, useNavigate, Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  LayoutDashboard, BookOpen, Compass, Trophy, BarChart3, Settings, 
-  LogOut, Video, Users, UserCheck, ChevronLeft, ChevronRight
+import { CountUp } from './ReactBitsPrimitives';
+import {
+  LayoutDashboard, BookOpen, Compass, Trophy, BarChart3, Settings,
+  LogOut, Video, Users, UserCheck, X, BrainCircuit, Gamepad2
 } from 'lucide-react';
 
-export const Sidebar: React.FC = () => {
+interface SidebarProps {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen = false, onCloseMobile }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState<boolean>(false);
+  const prefersReduced = useReducedMotion();
   const role = user?.role || 'student';
 
   const studentLinks = [
     { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/personalization-hub', label: 'Personalization Hub', icon: BrainCircuit },
     { to: '/live', label: 'Online Classes', icon: Video },
     { to: '/explore', label: 'Explore Courses', icon: Compass },
     { to: '/library', label: 'Digital Library', icon: BookOpen },
+    { to: '/play-zone', label: 'Play Zone', icon: Gamepad2 },
     { to: '/leaderboard', label: 'Leaderboard & XP', icon: Trophy },
     { to: '/analytics', label: 'Cognitive Reports', icon: BarChart3 },
     { to: '/profile', label: 'Student Profile', icon: Settings },
@@ -45,83 +54,178 @@ export const Sidebar: React.FC = () => {
 
   const links = role === 'admin' ? adminLinks : role === 'teacher' ? teacherLinks : studentLinks;
 
-  return (
-    <aside
-      className={`hidden md:flex shrink-0 border-r border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#0B0F17] flex-col transition-all duration-300 relative select-none ${
-        collapsed ? 'w-16 p-2' : 'w-56 p-3.5'
-      }`}
-    >
-      {/* Collapse Toggle Button */}
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="absolute -right-3 top-5 w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:hover:text-white shadow-sm z-30 transition-transform"
-        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      >
-        {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-      </button>
+  // Close mobile drawer on Escape key press
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onCloseMobile?.();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, onCloseMobile]);
 
-      <div className="space-y-2 flex-1">
-        {!collapsed && (
-          <div className="px-2.5 py-1 text-[11px] font-mono font-medium tracking-wider text-slate-400 dark:text-slate-500 uppercase">
-            Menu
-          </div>
-        )}
-        <nav className="space-y-1">
+  // Lock body scroll on mobile when drawer is active
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  const handleLinkClick = () => {
+    if (onCloseMobile) {
+      onCloseMobile();
+    }
+  };
+
+  const handleSignOut = () => {
+    if (onCloseMobile) {
+      onCloseMobile();
+    }
+    logout();
+    navigate('/login');
+  };
+
+  const renderNavContent = (navLayoutId: string) => (
+    <>
+      <div className="space-y-3">
+        <div className="px-3 text-[11px] font-mono font-bold tracking-wider text-[#5C6660] dark:text-[#A39B8E] uppercase">
+          Navigation Menu
+        </div>
+        <nav className="space-y-1.5">
           {links.map((link) => {
             const Icon = link.icon;
             return (
               <NavLink
                 key={link.to}
                 to={link.to}
-                title={collapsed ? link.label : undefined}
+                onClick={handleLinkClick}
                 className={({ isActive }) =>
-                  `flex items-center rounded-lg text-xs font-medium transition-all ${
-                    collapsed ? 'justify-center p-2.5' : 'space-x-3 px-3 py-2'
-                  } ${
+                  `relative flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors duration-200 ${
                     isActive
-                      ? 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 font-semibold'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+                      ? 'text-[#FAF6EE] dark:text-[#E6A65D]'
+                      : 'text-[#2D3632]/80 dark:text-[#E5DCCD]/75 hover:text-[#1D2421] dark:hover:text-[#F4EBDD] hover:bg-[#EFE3D0] dark:hover:bg-[#1C1F1D] border border-transparent'
                   }`
                 }
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                {!collapsed && <span className="truncate">{link.label}</span>}
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId={navLayoutId}
+                        aria-hidden="true"
+                        transition={
+                          prefersReduced
+                            ? { duration: 0 }
+                            : { type: 'spring', stiffness: 380, damping: 30 }
+                        }
+                        className="absolute inset-0 rounded-xl bg-[#253B35] border border-[#253B35] dark:bg-[#E76F45]/15 dark:border-[#E76F45]/35 shadow-sm"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-4 h-4 flex-shrink-0" />
+                    <span className="relative z-10 truncate">{link.label}</span>
+                  </>
+                )}
               </NavLink>
             );
           })}
         </nav>
       </div>
 
-      {/* Gamification / Streak / Sign Out Footer */}
-      <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/60">
-        {role === 'student' && user && !collapsed && (
-          <div className="bg-slate-50 dark:bg-[#111722] rounded-xl p-3 border border-slate-200/60 dark:border-slate-800/80 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-500 text-[11px]">Streak</span>
-              <span className="font-bold text-amber-500 dark:text-amber-400 font-mono text-[11px]">
-                🔥 {user.streak_days || 7}d
+      {/* Gamification / XP Widget & Action Block */}
+      <div className="space-y-3 pt-2 border-t border-[#E2D5C1] dark:border-[#2C312E]">
+        {role === 'student' && user && (
+          <div className="bg-[#EFE3D0]/75 dark:bg-[#1C1F1D] rounded-2xl p-4 border border-[#D5C5AE]/80 dark:border-[#2C312E] space-y-2.5 shadow-[0_4px_18px_-10px_rgba(37,59,53,0.16)] dark:shadow-sm hover-lift">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-[#2D3632] dark:text-[#A39B8E]">Learning Streak</span>
+              <span className="font-bold text-[#E76F45] dark:text-[#E6A65D] flex items-center space-x-1 font-mono">
+                <CountUp to={user.streak_days ?? 0} suffix=" Days" />
               </span>
             </div>
-            <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-              <div className="bg-cyan-500 h-full w-[72%] rounded-full"></div>
+            <div className="flex items-center justify-between text-xs text-[#5C6660] dark:text-[#A39B8E] font-mono">
+              <span>Total XP</span>
+              <span className="text-[#253B35] dark:text-[#E6A65D] font-bold">
+                <CountUp to={user.total_xp ?? 0} suffix=" XP" />
+              </span>
+            </div>
+            <div className="w-full bg-[#E2D5C1] dark:bg-[#121413] h-2 rounded-full overflow-hidden p-0.5 border border-[#D5C5AE]/60 dark:border-[#2C312E]">
+              <div
+                className="bg-gradient-to-r from-[#E76F45] via-[#F0835A] to-[#D9A441] h-full rounded-full shadow-sm shadow-[#E76F45]/30 transition-all duration-500"
+                style={{ width: `${Math.min(100, Math.round((((user.total_xp ?? 0) % 500) / 500) * 100))}%` }}
+              ></div>
             </div>
           </div>
         )}
 
         <button
-          onClick={() => {
-            logout();
-            navigate('/login');
-          }}
-          title={collapsed ? "Sign Out" : undefined}
-          className={`w-full rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-rose-500 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors flex items-center ${
-            collapsed ? 'justify-center p-2.5' : 'space-x-2.5 px-3 py-2'
-          }`}
+          onClick={handleSignOut}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-[#E2D5C1] dark:border-[#2C312E] text-xs font-bold text-[#5C6660] dark:text-[#A39B8E] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:border-rose-200 dark:hover:border-rose-900/40 transition-all flex items-center space-x-2 interactive-btn"
         >
-          <LogOut className="w-4 h-4 shrink-0" />
-          {!collapsed && <span>Sign Out</span>}
+          <LogOut className="w-4 h-4" />
+          <span>Sign Out</span>
         </button>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* 1. Desktop & Tablet Static Sidebar */}
+      <aside className="hidden md:flex w-64 border-r border-[#E2D5C1] dark:border-[#2C312E] bg-[#FAF6EE] dark:bg-[#121413] flex-col p-4 space-y-6 shadow-sm transition-all duration-200 shrink-0">
+        {renderNavContent('sidebar-active-pill-desktop')}
+      </aside>
+
+      {/* 2. Mobile Responsive Overlay Drawer (< 768px) */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 md:hidden">
+          {/* Backdrop overlay */}
+          <div
+            className="fixed inset-0 bg-[#121413]/65 backdrop-blur-sm animate-fade-in transition-opacity"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+
+          {/* Off-canvas Sheet Drawer */}
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mobile navigation menu"
+            className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-[#FAF6EE] dark:bg-[#121413] border-r border-[#E2D5C1] dark:border-[#2C312E] p-4 flex flex-col justify-between shadow-2xl overflow-y-auto animate-modal-enter font-sans z-50"
+          >
+            <div className="space-y-4">
+              {/* Header with Brand Logo and Close Button */}
+              <div className="flex items-center justify-between pb-3 border-b border-[#E2D5C1] dark:border-[#2C312E]">
+                <Link to="/" onClick={handleLinkClick} className="flex items-center space-x-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#E76F45] to-[#D45B32] flex items-center justify-center text-white font-extrabold text-xs shadow-sm shadow-[#E76F45]/25">
+                    <BrainCircuit className="w-4 h-4 text-white" />
+                  </div>
+                  <span className="font-display font-extrabold text-base tracking-tight text-[#1D2421] dark:text-[#F4EBDD]">
+                    Edu<span className="text-[#E76F45] dark:text-[#E6A65D]">Flow</span>
+                  </span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={onCloseMobile}
+                  className="p-1.5 rounded-xl text-[#5C6660] hover:text-[#1D2421] dark:text-[#A39B8E] dark:hover:text-[#F4EBDD] hover:bg-[#EFE3D0] dark:hover:bg-[#242825] transition-colors interactive-btn"
+                  aria-label="Close navigation menu"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Navigation Items */}
+              {renderNavContent('sidebar-active-pill-mobile')}
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
   );
 };

@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Course } from '../../types';
-import { getEducationImageUrl, DEFAULT_FALLBACK_IMAGE } from '../../utils/images';
-import { Star, Clock, Eye, Edit3, Trash2, CheckCircle, ArrowRight, Lock, Activity } from 'lucide-react';
+import { getEducationImageUrl } from '../../utils/images';
+import { Star, Clock, Eye, Edit3, Trash2, CheckCircle, ArrowRight, Lock } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Card3D } from './Card3D';
+import { CourseThumbnail } from './CourseThumbnail';
+import { CountUp, SpotlightCard } from './ReactBitsPrimitives';
 
 interface CourseCardProps {
   course: Course;
@@ -21,171 +24,174 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   onDelete,
   onToggleStatus,
 }) => {
-  const initialUrl = getEducationImageUrl(course.thumbnail_url, course.category);
-  const [imgSrc, setImgSrc] = useState(initialUrl);
-
-  useEffect(() => {
-    setImgSrc(getEducationImageUrl(course.thumbnail_url, course.category));
-  }, [course.thumbnail_url, course.category]);
-
+  const imageUrl = getEducationImageUrl(course.thumbnail_url, course.category);
   const isPublished = (course.status || 'published') === 'published';
   const isLocked = Boolean(course.is_premium && !course.is_enrolled);
   const indexStr = indexNum !== undefined ? (indexNum < 9 ? `0${indexNum + 1}` : `${indexNum + 1}`) : null;
 
   return (
-    <div className="bg-white dark:bg-[#0e141b] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800/90 shadow-sm hover:shadow-2xl hover:border-cyan-500/50 transition-all duration-300 flex flex-col justify-between group">
-      {/* Thumbnail Container */}
-      <div className="relative aspect-[16/9] bg-slate-900 overflow-hidden">
-        <img
-          src={imgSrc}
-          alt={course.title}
-          onError={() => setImgSrc(DEFAULT_FALLBACK_IMAGE)}
-          loading="lazy"
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent" />
+    <Card3D
+      perspective={1000}
+      maxTiltX={4}
+      maxTiltY={5}
+      glareMaxOpacity={0.14}
+      className="h-full"
+    >
+      <SpotlightCard
+        spotlightColor="rgba(231, 111, 69, 0.10)"
+        className="bg-[#FAF6EE] dark:bg-[#1C1F1D] rounded-3xl border border-[#E2D5C1] dark:border-[#2C312E] shadow-[0_8px_24px_-10px_rgba(37,59,53,0.12)] dark:shadow-[0_12px_30px_-12px_rgba(0,0,0,0.75)] hover:border-[#E76F45] dark:hover:border-[#E6A65D]/60 hover:shadow-[0_18px_36px_-12px_rgba(231,111,69,0.22)] transition-all duration-300 group h-full"
+      >
+        <div className="flex flex-col justify-between h-full">
+        {/* Thumbnail Container */}
+        <div className="relative aspect-[16/9] bg-[#121413] overflow-hidden">
+          <CourseThumbnail
+            src={imageUrl}
+            alt={course.title}
+            category={course.category}
+            className="w-full h-full"
+            imgClassName="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#121413]/85 via-transparent to-transparent pointer-events-none" />
 
-        {/* Index Number Badge */}
-        {indexStr && (
-          <div className="absolute top-3.5 left-3.5 px-2.5 py-0.5 rounded-lg bg-slate-950/75 backdrop-blur-md border border-white/10 font-mono font-bold text-xs text-cyan-400 drop-shadow">
-            #{indexStr}
-          </div>
-        )}
-
-        {/* Category & Premium Badges */}
-        <div className="absolute top-3.5 right-3.5 flex items-center space-x-1.5">
-          {course.is_premium && (
-            <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/90 text-slate-950 text-[10px] font-mono font-black tracking-wider drop-shadow">
-              👑 Premium
-            </span>
-          )}
-          <span className="px-2.5 py-0.5 rounded-lg bg-slate-950/80 backdrop-blur-md border border-cyan-500/30 text-[10px] font-mono font-bold text-cyan-300 tracking-wider">
-            {course.category}
-          </span>
-        </div>
-
-        {/* Rating & Modules Badge */}
-        <div className="absolute bottom-3 left-3.5 right-3.5 flex items-center justify-between">
-          <div className="flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur-md border border-amber-500/30 text-amber-300 text-xs font-mono font-bold shadow-xs">
-            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-            <span>{course.rating || 4.9}</span>
-          </div>
-
-          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-700/70 text-[11px] font-mono text-slate-300 shadow-xs">
-            <Clock className="w-3 h-3 text-cyan-400" />
-            <span>{course.duration_hours || 5.5}h • {course.modules?.length || 8} Modules</span>
-          </div>
-        </div>
-
-        {/* Status Badge (Teacher) */}
-        {isTeacher && (
-          <div className="absolute top-3.5 left-3.5">
-            <span
-              className={`px-3 py-1 rounded-lg text-xs font-mono font-bold tracking-wider ${
-                isPublished 
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' 
-                  : 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-              }`}
-            >
-              {isPublished ? 'Published' : 'Draft'}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Card Content Body */}
-      <div className="p-5 space-y-3.5 flex-1 flex flex-col justify-between">
-        <div className="space-y-1.5">
-          <h3 className="text-base font-extrabold text-slate-900 dark:text-white group-hover:text-cyan-500 dark:group-hover:text-cyan-400 transition-colors line-clamp-2 min-h-[2.75rem] leading-snug tracking-tight">
-            {course.title}
-          </h3>
-          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2.5rem] font-sans">
-            {course.description}
-          </p>
-        </div>
-
-        {/* Instructor & Difficulty Row */}
-        <div className="text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between border-t border-slate-100 dark:border-slate-800/80 pt-2.5">
-          <span className="inline-flex items-center gap-1.5 text-xs">
-            <span className="text-slate-400 dark:text-slate-500">Instructor:</span>
-            <strong className="text-slate-800 dark:text-slate-200 font-semibold">Dr. Sarah Jenkins</strong>
-          </span>
-          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-[10px] font-mono font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
-            {course.difficulty || 'Beginner'}
-          </span>
-        </div>
-
-        {/* Card Footer Actions */}
-        {isTeacher ? (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
-            <Link
-              to={`/course/${course.id}`}
-              className="flex-1 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center justify-center space-x-1"
-            >
-              <Eye className="w-3.5 h-3.5 text-slate-400" />
-              <span>Preview</span>
-            </Link>
-
-            {onEdit && (
-              <button
-                onClick={() => onEdit(course)}
-                className="flex-1 py-2 px-3 rounded-xl bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 text-xs font-bold hover:bg-cyan-500/20 transition-colors flex items-center justify-center space-x-1 border border-cyan-500/30"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Edit</span>
-              </button>
-            )}
-
-            {onToggleStatus && (
-              <button
-                onClick={() => onToggleStatus(course)}
-                title={isPublished ? "Unpublish to Draft" : "Publish to Students"}
-                className={`p-2 rounded-xl text-xs font-bold transition-colors ${
-                  isPublished 
-                    ? 'bg-amber-500/10 text-amber-500 border border-amber-500/30 hover:bg-amber-500/20' 
-                    : 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 hover:bg-emerald-500/20'
-                }`}
-              >
-                <CheckCircle className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {onDelete && (
-              <button
-                onClick={() => onDelete(course)}
-                title="Delete Course"
-                className="p-2 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/30 hover:bg-rose-500/20 transition-colors"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono text-cyan-600 dark:text-cyan-400/90 font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-              <span>Closed-Loop Telemetry</span>
+          {/* Top Badges Row (Index / Status + Premium / Category) — never overlaps */}
+          <div className="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {indexStr && !isTeacher && (
+                <span className="font-display font-black text-xl text-[#FAF6EE]/95 drop-shadow-md tracking-tighter leading-none">
+                  {indexStr}
+                </span>
+              )}
+              {isTeacher && (
+                <span
+                  className={`px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold tracking-wider shadow-sm ${
+                    isPublished
+                      ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 backdrop-blur-md'
+                      : 'bg-amber-500/20 text-amber-200 border border-amber-400/40 backdrop-blur-md'
+                  }`}
+                >
+                  {isPublished ? 'Published' : 'Draft'}
+                </span>
+              )}
             </div>
 
-            <Link
-              to={`/course/${course.id}`}
-              className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-gradient-to-r dark:from-cyan-500 dark:to-blue-600 dark:hover:from-cyan-400 dark:hover:to-blue-500 text-white dark:text-slate-950 font-bold text-xs transition-all flex items-center gap-1.5 shadow-md shadow-cyan-950/30 hover:shadow-cyan-500/20"
-            >
-              {isLocked ? (
-                <>
-                  <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                  <span>Unlock Course</span>
-                </>
-              ) : (
-                <>
-                  <span>Explore Course</span>
-                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
-                </>
+            <div className="flex items-center gap-1.5 min-w-0 justify-end flex-wrap">
+              {course.is_premium && (
+                <span className="px-2 py-1 rounded-xl bg-[#D9A441] text-[#1D2421] text-[11px] font-mono font-bold tracking-wider shadow-sm shrink-0">
+                  Premium
+                </span>
               )}
-            </Link>
+              <span className="px-2.5 py-1 rounded-xl bg-[#FAF6EE]/95 dark:bg-[#1C1F1D]/90 text-[#253B35] dark:text-[#E6A65D] border border-[#D5C5AE] dark:border-[#E76F45]/35 text-[11px] font-mono font-bold tracking-wider shadow-sm backdrop-blur-md truncate max-w-[140px]">
+                {course.category}
+              </span>
+            </div>
           </div>
-        )}
+
+          {/* Rating & Modules Badge */}
+          <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between">
+            <div className="flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-[#121413]/80 backdrop-blur-md border border-white/15 text-[#D9A441] text-xs font-mono font-bold shadow-sm">
+              <Star className="w-3.5 h-3.5 fill-[#D9A441] text-[#D9A441]" />
+              <span>{course.rating || 4.8}</span>
+            </div>
+
+            <span className="text-xs font-mono text-[#E5DCCD] bg-[#121413]/80 backdrop-blur-md px-2.5 py-1 rounded-xl border border-white/15 shadow-sm">
+              <CountUp to={course.module_count ?? course.modules?.length ?? 0} /> Modules
+            </span>
+          </div>
+        </div>
+
+        {/* Card Content Body */}
+        <div className="p-6 space-y-4 flex-1 flex flex-col justify-between">
+          <div className="space-y-2">
+            <h3 className="font-display text-lg font-extrabold text-[#1D2421] dark:text-[#F4EBDD] group-hover:text-[#E76F45] dark:group-hover:text-[#E6A65D] transition-colors line-clamp-1 tracking-tight">
+              {course.title}
+            </h3>
+            <p className="text-xs text-[#2D3632]/80 dark:text-[#E5DCCD]/80 line-clamp-2 leading-relaxed font-sans">
+              {course.description}
+            </p>
+          </div>
+
+          <div className="text-xs text-[#5C6660] dark:text-[#A39B8E] flex items-center justify-between border-t border-[#E2D5C1] dark:border-[#2C312E] pt-3">
+            <span>
+              Instructor: <strong className="text-[#1D2421] dark:text-[#F4EBDD] font-semibold">{course.instructor_name || 'EduFlow Instructor'}</strong>
+            </span>
+            <span className="flex items-center space-x-1 font-mono">
+              <Clock className="w-3.5 h-3.5 text-[#E76F45] dark:text-[#E6A65D]" />
+              <span>{course.duration_hours ? `${course.duration_hours} Hrs` : 'Self-paced'}</span>
+            </span>
+          </div>
+
+          {/* Card Footer Actions */}
+          {isTeacher ? (
+            <div className="pt-2 border-t border-[#E2D5C1] dark:border-[#2C312E] flex items-center justify-between gap-2">
+              <Link
+                to={`/course/${course.id}`}
+                className="flex-1 py-2 px-3 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] text-[#1D2421] dark:text-[#E5DCCD] border border-[#D5C5AE] dark:border-[#2C312E] text-xs font-bold hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] transition-colors flex items-center justify-center space-x-1 interactive-btn"
+              >
+                <Eye className="w-3.5 h-3.5 text-[#253B35] dark:text-[#E6A65D]" />
+                <span>Preview</span>
+              </Link>
+
+              {onEdit && (
+                <button
+                  onClick={() => onEdit(course)}
+                  className="flex-1 py-2 px-3 rounded-xl bg-[#E76F45]/10 text-[#E76F45] dark:text-[#F0835A] text-xs font-bold hover:bg-[#E76F45]/20 transition-colors flex items-center justify-center space-x-1 border border-[#E76F45]/30 interactive-btn"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit</span>
+                </button>
+              )}
+
+              {onToggleStatus && (
+                <button
+                  onClick={() => onToggleStatus(course)}
+                  title={isPublished ? 'Unpublish to Draft' : 'Publish to Students'}
+                  className={`p-2 rounded-xl text-xs font-bold transition-colors interactive-btn ${
+                    isPublished
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 hover:bg-amber-500/20'
+                      : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20'
+                  }`}
+                >
+                  <CheckCircle className="w-3.5 h-3.5" />
+                </button>
+              )}
+
+              {onDelete && (
+                <button
+                  onClick={() => onDelete(course)}
+                  title="Delete Course"
+                  className="p-2 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-500/20 transition-colors interactive-btn"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="pt-2 border-t border-[#E2D5C1] dark:border-[#2C312E] flex items-center justify-between gap-2">
+              <span className="text-xs font-mono text-[#5C6660] dark:text-[#A39B8E]">
+                Opt-In Adaptive
+              </span>
+
+              <Link
+                to={`/course/${course.id}`}
+                className="px-4 py-2 rounded-full bg-[#253B35] hover:bg-[#1D2421] dark:bg-[#E76F45] dark:hover:bg-[#F0835A] text-[#FAF6EE] dark:text-[#121413] font-bold text-xs transition-all flex items-center space-x-1.5 shadow-sm shadow-[#253B35]/20 interactive-btn"
+              >
+                {isLocked ? (
+                  <>
+                    <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Unlock Course</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Explore Course</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </>
+                )}
+              </Link>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+      </SpotlightCard>
+    </Card3D>
   );
 };

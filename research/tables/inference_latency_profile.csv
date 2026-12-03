@@ -1,0 +1,9 @@
+stage,runtime,mode,ms_per_clip
+Preprocessing (Scaler + Pack),PyTorch CPU,B=1,0.6568
+Exp G Temporal Head,PyTorch CPU,B=1,3.6485
+Exp G Temporal Head,PyTorch CPU,B=32 (amortized),0.2364
+G-Raw ONNX Head,ONNX Runtime CPU,B=1,4.479
+G-CausalL2 ONNX Head,ONNX Runtime CPU,B=1,4.233
+G-Raw ONNX Head,ONNX Runtime CPU,B=32 (amortized),0.244
+G-CausalL2 ONNX Head,ONNX Runtime CPU,B=32 (amortized),0.296
+Upstream Backbone (Decode+MP+EffNet 50f),Python CPU (M2B),B=1,2286.0

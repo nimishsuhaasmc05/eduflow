@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, Float, String, DateTime, ForeignKey
 from app.core.database import Base
 
@@ -22,4 +22,4 @@ class AffectiveTelemetry(Base):
     # Intervention details
     primary_state = Column(String, default="ENGAGED")
     intervention_triggered = Column(String, nullable=True)  # e.g., "SIMPLIFY_EXPLANATION", "QUIZ", "PAUSE_BREAK"
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

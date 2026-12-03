@@ -19,8 +19,18 @@ if config.config_file_name:
 
 target_metadata = Base.metadata
 
+_PLACEHOLDER_ALEMBIC_URL = "postgresql+psycopg://user:password@localhost:5432/eduflow"
+
+
+def _resolve_database_url() -> str:
+    configured_url = (config.get_main_option("sqlalchemy.url") or "").strip()
+    if configured_url and configured_url != _PLACEHOLDER_ALEMBIC_URL:
+        return configured_url
+    return settings.DATABASE_URL
+
+
 def run_migrations_offline():
-    url = settings.DATABASE_URL
+    url = _resolve_database_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -30,9 +40,10 @@ def run_migrations_offline():
     with context.begin_transaction():
         context.run_migrations()
 
+
 def run_migrations_online():
-    configuration = config.get_section(config.config_ini_section)
-    configuration["sqlalchemy.url"] = settings.DATABASE_URL
+    configuration = config.get_section(config.config_ini_section) or {}
+    configuration["sqlalchemy.url"] = _resolve_database_url()
     connectable = engine_from_config(
         configuration,
         prefix="sqlalchemy.",

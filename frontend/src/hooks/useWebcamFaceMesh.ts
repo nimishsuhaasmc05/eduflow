@@ -9,6 +9,9 @@ export interface UseWebcamFaceMeshReturn {
   landmarkCount: number;
   errorMessage: string | null;
   faceDetected: boolean;
+  cameraAvailable: boolean;
+  recoveryPrompt: string | null;
+  isTabHidden: boolean;
   landmarks: FacialPoint[];
   startWebcam: () => Promise<void>;
   stopWebcam: () => void;
@@ -23,6 +26,9 @@ export function useWebcamFaceMesh(): UseWebcamFaceMeshReturn {
     landmarkCount,
     errorMessage,
     faceDetected,
+    cameraAvailable,
+    recoveryPrompt,
+    isTabHidden,
     landmarks,
     startWebcam,
     stopWebcam,
@@ -36,6 +42,9 @@ export function useWebcamFaceMesh(): UseWebcamFaceMeshReturn {
     landmarkCount,
     errorMessage,
     faceDetected,
+    cameraAvailable,
+    recoveryPrompt,
+    isTabHidden,
     landmarks,
     startWebcam,
     stopWebcam,

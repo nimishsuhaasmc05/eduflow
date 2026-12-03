@@ -1,0 +1,15 @@
+{"run": 1, "target": "binary_boredom", "exp": "exp_h_temporal_attention", "seed": 42, "bacc": 0.5839502908514014, "mf1": 0.5426547582383738, "time_s": 66.98}
+{"run": 2, "target": "binary_boredom", "exp": "exp_h_temporal_attention", "seed": 100, "bacc": 0.57796328473219, "mf1": 0.49825968969382334, "time_s": 63.2}
+{"run": 3, "target": "binary_boredom", "exp": "exp_h_temporal_attention", "seed": 2024, "bacc": 0.6034788849437184, "mf1": 0.46647379169503067, "time_s": 65.48}
+{"run": 4, "target": "binary_boredom", "exp": "exp_h_temporal_attention", "seed": 777, "bacc": 0.6095980962453729, "mf1": 0.5124857033930614, "time_s": 65.15}
+{"run": 5, "target": "binary_boredom", "exp": "exp_h_temporal_attention", "seed": 9999, "bacc": 0.6280312759688751, "mf1": 0.5351239669421488, "time_s": 64.06}
+{"run": 6, "target": "four_class_boredom", "exp": "exp_h_temporal_attention", "seed": 42, "bacc": 0.3763406827880512, "mf1": 0.3084945017529287, "time_s": 63.52}
+{"run": 7, "target": "four_class_boredom", "exp": "exp_h_temporal_attention", "seed": 100, "bacc": 0.4379846575899207, "mf1": 0.3668099689050802, "time_s": 63.48}
+{"run": 8, "target": "four_class_boredom", "exp": "exp_h_temporal_attention", "seed": 2024, "bacc": 0.4260697351486825, "mf1": 0.33041938004752514, "time_s": 63.87}
+{"run": 9, "target": "four_class_boredom", "exp": "exp_h_temporal_attention", "seed": 777, "bacc": 0.30967147598726547, "mf1": 0.27042543621819526, "time_s": 70.61}
+{"run": 10, "target": "four_class_boredom", "exp": "exp_h_temporal_attention", "seed": 9999, "bacc": 0.37051869538711646, "mf1": 0.2844507101086048, "time_s": 68.48}
+{"run": 11, "target": "four_class_engagement", "exp": "exp_h_temporal_attention", "seed": 42, "bacc": 0.40578399557556316, "mf1": 0.30924558047016604, "time_s": 64.11}
+{"run": 12, "target": "four_class_engagement", "exp": "exp_h_temporal_attention", "seed": 100, "bacc": 0.4081217696120891, "mf1": 0.31174061979515255, "time_s": 64.05}
+{"run": 13, "target": "four_class_engagement", "exp": "exp_h_temporal_attention", "seed": 2024, "bacc": 0.43311343312715783, "mf1": 0.3129574774052695, "time_s": 64.35}
+{"run": 14, "target": "four_class_engagement", "exp": "exp_h_temporal_attention", "seed": 777, "bacc": 0.432492263335326, "mf1": 0.3717726122707148, "time_s": 63.55}
+{"run": 15, "target": "four_class_engagement", "exp": "exp_h_temporal_attention", "seed": 9999, "bacc": 0.4112601511953706, "mf1": 0.3180820746023184, "time_s": 70.9}

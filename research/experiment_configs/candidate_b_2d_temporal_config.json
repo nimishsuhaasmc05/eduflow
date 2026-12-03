@@ -1,0 +1,48 @@
+{
+  "milestone": "2D",
+  "seeds": [42, 100, 2024, 777, 9999],
+  "split_policy": "32 train / 7 val / 7 test subjects (subject-independent, zero overlap)",
+  "recurrent_masking": "Gather chronological valid frames only -> pack_padded_sequence(enforce_sorted=False) -> BiGRU -> pad_packed_sequence; zero invalid timesteps ever enter GRU cells",
+  "targets": {
+    "binary_boredom": {"source_col": "Boredom", "num_classes": 2, "role": "Primary"},
+    "four_class_boredom": {"source_col": "Boredom", "num_classes": 4, "role": "Secondary"},
+    "four_class_engagement": {"source_col": "Engagement", "num_classes": 4, "role": "Exploratory"}
+  },
+  "experiments": {
+    "exp_e_effnet_bigru": {
+      "input": "(50, 1280) EfficientNet embeddings, train-only StandardScaler on valid frames",
+      "projection": "Linear(1280, 64) + LayerNorm(64) + GELU + Dropout(0.4)",
+      "temporal": "Packed BiGRU(64, hidden=32, num_layers=1) -> Masked Mean Pool -> Dropout(0.3) -> Linear(64, C)",
+      "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+      "epochs": 20,
+      "batch_size": 32,
+      "selection_metric": "val_macro_f1"
+    },
+    "exp_f_mediapipe_bigru": {
+      "input": "(50, 12) MediaPipe features, train-only StandardScaler on valid frames",
+      "projection": "Linear(12, 32) + LayerNorm(32) + GELU + Dropout(0.2)",
+      "temporal": "Packed BiGRU(32, hidden=32, num_layers=1) -> Masked Mean Pool -> Dropout(0.3) -> Linear(64, C)",
+      "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+      "epochs": 20,
+      "batch_size": 32,
+      "selection_metric": "val_macro_f1"
+    },
+    "exp_g_multimodal_bigru": {
+      "input": "(50, 1280) EffNet + (50, 12) MediaPipe, joint valid mask (b_mask & c_mask), train-only StandardScalers",
+      "projection": "EffNet: Linear(1280,64)+LN+GELU+Drop(0.4) || MP: Linear(12,32)+LN+GELU+Drop(0.2) -> Concat(96)",
+      "temporal": "Packed BiGRU(96, hidden=32, num_layers=1) -> Masked Mean Pool -> Dropout(0.3) -> Linear(64, C)",
+      "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+      "epochs": 20,
+      "batch_size": 32,
+      "selection_metric": "val_macro_f1"
+    },
+    "exp_h_temporal_attention": {
+      "input": "Identical to best justified temporal architecture among E, F, G",
+      "attention": "Masked additive attention (Linear(64,32)->Tanh->Linear(32,1), masked_fill(~valid_mask, -1e9)->Softmax)",
+      "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+      "epochs": 20,
+      "batch_size": 32,
+      "selection_metric": "val_macro_f1"
+    }
+  }
+}

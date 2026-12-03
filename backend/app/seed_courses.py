@@ -1,5 +1,5 @@
 """
-EduFlow course seeder — Real Educational freeCodeCamp Showcase Course + 2 Clean Courses.
+EduFlow course seeder — Curated Showcase Courses (Algorithms & Data Structures + Full-Stack Web Development).
 """
 
 from app.core.database import Base, engine, SessionLocal
@@ -31,7 +31,7 @@ COURSES = [
         "description": "A beginner-friendly course covering algorithms and data structures, with a focus on how they are represented, evaluated, and used to solve computational problems. The course also explores sorting and searching algorithms, including practical examples involving arrays, linked lists, linear search, binary search, and common sorting techniques.",
         "category": "Computer Science",
         "difficulty": "Beginner to Intermediate",
-        "thumbnail_url": "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=800&auto=format&fit=crop&q=80",
+        "thumbnail_url": "https://images.unsplash.com/photo-1516116211229-5d303a841630?w=800&auto=format&fit=crop&q=80",
         "learning_objectives": "✓ Explain what algorithms are and how they are used to solve problems.\n✓ Understand fundamental data-structure concepts.\n✓ Work with arrays and linked lists.\n✓ Explain and compare common sorting algorithms covered in the course.\n✓ Understand linear and binary searching.\n✓ Evaluate algorithm approaches at an introductory level.\n✓ Apply the concepts through quizzes and practice questions.",
         "duration_hours": 5.5,
         "rating": 4.9,
@@ -123,58 +123,34 @@ COURSES = [
         "modules": [
             (
                 "Semantic HTML5 & Responsive CSS Layouts",
-                "Semantic elements, responsive layout techniques, CSS Grid and Flexbox.",
+                "Semantic elements, responsive layout techniques, CSS Grid, Flexbox, and accessible document structure.",
                 25,
                 "/media/sample_course_video.mp4",
-                "HTML5 provides semantic structural elements including header, nav, main, section, article, and footer. "
-                "CSS Grid provides two-dimensional grid layouts with grid-template-columns and fractional units. "
-                "Flexbox provides one-dimensional alignment along primary and cross axes. Responsive design uses media queries."
+                "HTML5 provides semantic structural landmarks including header, nav, main, section, article, and footer, "
+                "which improve screen-reader navigation and document clarity. CSS Grid provides two-dimensional layout control "
+                "using grid-template-columns, minmax(), and fractional units (fr), while Flexbox handles one-dimensional alignment "
+                "along primary and cross axes. Responsive design combines fluid grids, relative typography, and media queries so "
+                "interfaces adapt cleanly across desktop, tablet, and mobile viewports."
             ),
             (
                 "Modern React & Component State Architecture",
-                "Component design, React hooks (useState, useEffect, useCallback), and client routing.",
+                "Component design, React hooks (useState, useEffect, useCallback), portals, and client-side routing.",
                 30,
                 "/media/sample_course_video.mp4",
-                "React utilizes a virtual DOM and declarative component hierarchy. React hooks allow functional components "
-                "to manage state and lifecycle events. useState handles local component memory. useEffect synchronizes external systems. "
-                "React Router provides client-side single page application navigation."
+                "React utilizes a declarative component hierarchy and virtual DOM reconciliation to keep UI state predictable. "
+                "Hooks allow functional components to manage local state with useState, synchronize side effects with useEffect, "
+                "and memoize callbacks with useCallback. ReactDOM.createPortal renders modals and overlays directly into document.body "
+                "to avoid clipping or transform containing-block issues. React Router manages client-side navigation across views."
             ),
             (
                 "FastAPI REST Endpoints & Database Integration",
-                "Building RESTful API endpoints with Pydantic validation and SQLAlchemy ORM.",
+                "Building RESTful API endpoints with Pydantic validation, dependency injection, and SQLAlchemy ORM.",
                 30,
                 "/media/sample_course_video.mp4",
-                "FastAPI is a modern Python framework built on Starlette and Pydantic for high-performance async APIs. "
-                "Pydantic schemas enforce type safety and automated validation. SQLAlchemy ORM maps relational database tables "
-                "to Python models with transactional session handling."
-            ),
-        ],
-    },
-    {
-        "title": "Python for Data Science & Machine Learning",
-        "description": "Hands-on data science with Python: data manipulation with NumPy & Pandas, visualization with Matplotlib, statistical inference, and foundational machine learning algorithms.",
-        "category": "Programming",
-        "difficulty": "Beginner",
-        "thumbnail_url": "https://images.unsplash.com/photo-1526379095098-d400fd0bf935?w=800&auto=format&fit=crop&q=80",
-        "learning_objectives": "✓ Master idiomatic Python syntax, data structures, and comprehensions\n✓ Manipulate multidimensional arrays with NumPy and DataFrames with Pandas\n✓ Visualize statistical distributions and correlations\n✓ Train supervised machine learning models with scikit-learn",
-        "duration_hours": 5.0,
-        "rating": 4.8,
-        "modules": [
-            (
-                "Python Syntax & Data Structures",
-                "Core Python fundamentals: variables, dynamic typing, lists, dicts, and functions.",
-                25,
-                "/media/sample_course_video.mp4",
-                "Python features clean readable syntax and dynamic typing. Built-in collections include mutable lists, "
-                "immutable tuples, key-value dictionaries, and unique sets. List comprehensions provide concise data transformations."
-            ),
-            (
-                "Data Manipulation with NumPy & Pandas",
-                "Vectorized operations, multidimensional arrays, DataFrame filtering and aggregation.",
-                30,
-                "/media/sample_course_video.mp4",
-                "NumPy introduces ndarray for vectorized numerical computing in contiguous C-memory blocks. "
-                "Pandas provides DataFrame and Series structures for tabular data manipulation, filtering, grouping, and joining."
+                "FastAPI is a modern Python web framework built on Starlette and Pydantic for high-performance typed APIs. "
+                "Pydantic request and response schemas enforce strict input validation and serialization. Dependency injection "
+                "via Depends() cleanly wires database sessions and role-based access control into route handlers, while SQLAlchemy "
+                "ORM maps relational tables to Python models with transactional commit and rollback guarantees."
             ),
         ],
     },
@@ -268,7 +244,7 @@ def seed():
                 learning_objectives=course_data["learning_objectives"],
                 duration_hours=course_data["duration_hours"],
                 rating=course_data["rating"],
-                teacher_id=teacher.id,
+                teacher_id=assigned_teacher.id,
             )
             db.add(course)
             db.commit()

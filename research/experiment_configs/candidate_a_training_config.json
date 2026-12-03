@@ -1,0 +1,53 @@
+{
+  "random_seed": 42,
+  "excluded_columns": [
+    "interaction_rate_cpm",
+    "video_active_ratio",
+    "recent_quiz_score",
+    "time_since_interaction_sec"
+  ],
+  "feature_columns": [
+    "mean_ear",
+    "ear_variance",
+    "blink_rate",
+    "prolonged_closure_ratio",
+    "gaze_center_ratio",
+    "gaze_away_duration_sec",
+    "head_yaw_mean",
+    "head_pitch_mean",
+    "head_roll_mean",
+    "head_stability_score",
+    "mouth_open_ratio",
+    "yawn_frequency_cpm",
+    "face_presence_ratio"
+  ],
+  "targets": [
+    "Boredom",
+    "Engagement",
+    "Confusion",
+    "Frustration"
+  ],
+  "classes": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "xgboost_hyperparameters": {
+    "n_estimators": 100,
+    "max_depth": 4,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 0.8,
+    "objective": "multi:softprob",
+    "num_class": 4,
+    "eval_metric": "mlogloss",
+    "random_state": 42,
+    "n_jobs": -1
+  },
+  "experiments": [
+    "majority_class_baseline",
+    "standard_xgboost_unweighted",
+    "class_weighted_xgboost"
+  ]
+}

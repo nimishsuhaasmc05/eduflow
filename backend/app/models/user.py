@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Boolean, DateTime, Float
 from app.core.database import Base
 
@@ -12,7 +12,11 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     role = Column(String, default="student", nullable=False)  # student, teacher, admin
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    is_verified = Column(Boolean, default=False, nullable=False)
+    verification_token_hash = Column(String, nullable=True, index=True)
+    verification_token_expires_at = Column(DateTime, nullable=True)
+    verification_sent_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     
     # Student specific stats
     learning_style = Column(String, default="Visual/Interactive")

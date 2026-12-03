@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Float
 from app.core.database import Base
 
@@ -10,7 +10,7 @@ class AuditLog(Base):
     action = Column(String, nullable=False)
     details = Column(Text, nullable=True)
     ip_address = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 class AIReport(Base):
     __tablename__ = "ai_reports"
@@ -22,4 +22,4 @@ class AIReport(Base):
     summary_text = Column(Text, nullable=False)
     confusion_hotspots = Column(Text, nullable=True)
     recommended_interventions = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

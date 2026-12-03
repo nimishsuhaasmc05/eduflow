@@ -28,7 +28,7 @@ ADAPT Phase:
 
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
 from uuid import uuid4
 from sqlalchemy.orm import Session
@@ -84,7 +84,7 @@ class InterventionEngine:
             return
         try:
             from app.models.intervention_log import InterventionLog
-            cutoff = datetime.utcnow()
+            cutoff = datetime.now(timezone.utc)
             recent = db.query(InterventionLog).filter(
                 InterventionLog.student_id == student_id
             ).order_by(InterventionLog.created_at.desc()).limit(20).all()
@@ -273,45 +273,6 @@ class InterventionEngine:
             cls._persist_to_db(db, student_id, intervention_id, itype, level, pre_context)
             return result
 
-        # CONFUSION / HIGH_COGNITIVE_LOAD → Concept Diagnostic Adaptive Quiz
-        if state in ("CONFUSION", "CONFUSED", "HIGH_COGNITIVE_LOAD") or (confusion >= 0.55):
-            itype = "MICRO_QUIZ"
-            message = "We noticed this concept might be challenging. Let's do a quick adaptive check to clarify any tricky points!"
-            suggested = "Take a 60-second quiz to reinforce this topic, or ask your AI Tutor in the side panel."
-            level = 3
-
-            result = {
-                "action_required": True,
-                "intervention_type": itype,
-                "message": message,
-                "suggested_content": suggested,
-                "intervention_id": intervention_id,
-                "cooldown_remaining_seconds": 0,
-                **{**pre_context, "escalation_level": level}
-            }
-            cls._record(student_id, itype, now, level, intervention_id)
-            cls._persist_to_db(db, student_id, intervention_id, itype, level, pre_context)
-            return result
-
-        # BOREDOM → Focus reset challenge
-        if state in ("BOREDOM", "BORED") or (boredom >= 0.60):
-            itype = "ATTENTION_ACTIVITY"
-            message = "Feeling sluggish? Let's take a quick 30-second focus challenge to reset your mind and regain momentum!"
-            level = 2
-
-            result = {
-                "action_required": True,
-                "intervention_type": itype,
-                "message": message,
-                "suggested_content": None,
-                "intervention_id": intervention_id,
-                "cooldown_remaining_seconds": 0,
-                **{**pre_context, "escalation_level": level}
-            }
-            cls._record(student_id, itype, now, level, intervention_id)
-            cls._persist_to_db(db, student_id, intervention_id, itype, level, pre_context)
-            return result
-
         # NEEDS_SUPPORT → Context-dependent escalation
         if state == "NEEDS_SUPPORT":
             if confusion >= 0.60:
@@ -414,7 +375,8 @@ class InterventionEngine:
     def resolve_intervention(cls, db: Session, intervention_id: str,
                              post_state: str, post_attention: float,
                              post_confusion: float, post_engagement: float,
-                             quiz_score: Optional[float] = None) -> bool:
+                             quiz_score: Optional[float] = None,
+                             student_id: Optional[int] = None) -> bool:
         """
         Record the outcome of an intervention (MEASURE phase).
         Returns True if the intervention was successful (attention improved or confusion decreased).
@@ -428,6 +390,9 @@ class InterventionEngine:
                 logger.warning(f"Intervention {intervention_id} not found for resolution")
                 return False
 
+            if student_id is not None and log.student_id != student_id:
+                raise PermissionError("You do not have permission to resolve this intervention.")
+
             st_id = log.student_id
 
             log.post_state = post_state
@@ -435,15 +400,13 @@ class InterventionEngine:
             log.post_confusion = post_confusion
             log.post_engagement = post_engagement
             log.quiz_score = quiz_score
-            log.resolved_at = datetime.utcnow()
-            st_id = log.student_id
+            log.resolved_at = datetime.now(timezone.utc)
 
             # Compute success based on objective outcome evidence
             itype = log.intervention_type or ""
             if itype == "ATTENTION_ACTIVITY":
                 success = True
                 cls._ineffective_quiz_counts[st_id] = 0
-
             elif "QUIZ" in itype:
                 if quiz_score is not None:
                     # Honest mastery evaluation: score >= 50% indicates effective micro-quiz intervention
@@ -452,10 +415,8 @@ class InterventionEngine:
                     # Quiz dismissed or abandoned without submission: check if attention recovered independently
                     success = (post_attention >= 0.65) and (post_state in ("FOCUSED", "ENGAGED"))
 
-                if not success:
-                    cls._ineffective_quiz_counts[st_id] = cls._ineffective_quiz_counts.get(st_id, 0) + 1
-                else:
-                    cls._ineffective_quiz_counts[st_id] = 0
+                # Track delivered distraction quizzes: after 3 delivered quizzes, escalate to attention activity
+                cls._ineffective_quiz_counts[st_id] = cls._ineffective_quiz_counts.get(st_id, 0) + 1
             else:
                 pre_att = log.pre_attention or 0.0
                 pre_conf = log.pre_confusion or 1.0
@@ -479,6 +440,8 @@ class InterventionEngine:
             logger.info(f"Intervention {intervention_id} resolved: success={success}, ineffective_quizzes={cls._ineffective_quiz_counts.get(st_id, 0)}")
             return success
 
+        except PermissionError:
+            raise
         except Exception as e:
             logger.error(f"Failed to resolve intervention {intervention_id}: {e}")
             try:

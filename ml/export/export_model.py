@@ -27,17 +27,31 @@ def export_to_onnx(model, output_path: str):
         dummy_input = torch.randn(1, 3, 224, 224, dtype=torch.float32)
         
         logger.info(f"Exporting model to ONNX: {output_path}")
-        torch.onnx.export(
-            model,
-            dummy_input,
-            output_path,
-            export_params=True,
-            opset_version=18,
-            do_constant_folding=True,
-            input_names=['input_face'],
-            output_names=['affect_outputs'],
-            dynamic_axes={'input_face': {0: 'batch_size'}}
-        )
+        try:
+            torch.onnx.export(
+                model,
+                dummy_input,
+                output_path,
+                export_params=True,
+                opset_version=18,
+                do_constant_folding=True,
+                input_names=['input_face'],
+                output_names=['affect_outputs'],
+                dynamic_axes={'input_face': {0: 'batch_size'}},
+                dynamo=False
+            )
+        except TypeError:
+            torch.onnx.export(
+                model,
+                dummy_input,
+                output_path,
+                export_params=True,
+                opset_version=18,
+                do_constant_folding=True,
+                input_names=['input_face'],
+                output_names=['affect_outputs'],
+                dynamic_axes={'input_face': {0: 'batch_size'}}
+            )
         logger.info(f"ONNX export successful: {output_path} ({os.path.getsize(output_path) / (1024*1024):.2f} MB)")
         return True
     except Exception as e:

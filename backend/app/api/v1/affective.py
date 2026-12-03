@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Query
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -7,6 +7,7 @@ from app.api.deps import get_current_user
 from app.models.user import User
 from app.schemas.affective import AffectiveFramePayload, ClosedLoopInterventionResponse
 from app.services.affective_engine import AffectiveClosedLoopEngine
+from app.api.v1.users import has_active_affective_consent
 
 router = APIRouter(prefix="/affective", tags=["Affective Telemetry & Closed Loop"])
 
@@ -16,6 +17,11 @@ def process_affective_frame(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if not has_active_affective_consent(db, current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Affective telemetry consent has not been granted or was withdrawn.",
+        )
     return AffectiveClosedLoopEngine.process_telemetry(db, current_user.id, payload)
 
 
@@ -39,36 +45,20 @@ def report_intervention_outcome(
     MEASURE endpoint: Frontend reports what happened after an intervention.
     Records post-intervention metrics and computes success/failure.
     """
-    result = AffectiveClosedLoopEngine.process_intervention_outcome(
-        db=db,
-        intervention_id=payload.intervention_id,
-        post_attention=payload.post_attention,
-        post_confusion=payload.post_confusion,
-        post_state=payload.post_state,
-        post_engagement=payload.post_engagement,
-        quiz_score=payload.quiz_score,
-    )
+    try:
+        result = AffectiveClosedLoopEngine.process_intervention_outcome(
+            db=db,
+            intervention_id=payload.intervention_id,
+            post_attention=payload.post_attention,
+            post_confusion=payload.post_confusion,
+            post_state=payload.post_state,
+            post_engagement=payload.post_engagement,
+            quiz_score=payload.quiz_score,
+            student_id=current_user.id,
+        )
+    except PermissionError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to resolve this intervention.",
+        )
     return result
-
-
-@router.post("/analyze-frame")
-async def analyze_frame(
-    file: UploadFile = File(...),
-    engine: str = Query("ensemble", description="Engine to use: 'ensemble', 'affectnet', or 'huggingface'"),
-    current_user: User = Depends(get_current_user)
-):
-    """
-    Direct server-side affective evaluation endpoint for uploaded frames or test images.
-    Returns primary affective state, attention score, confusion, boredom, cognitive load,
-    and detailed outputs from AffectNet and Hugging Face FER models.
-    """
-    from app.services.opencv_vision import OpenCVVisionEngine
-
-    content = await file.read()
-    result = OpenCVVisionEngine.process_frame(content, engine=engine)
-    return {
-        "user_id": current_user.id,
-        "engine_used": engine,
-        "analysis": result
-    }
-

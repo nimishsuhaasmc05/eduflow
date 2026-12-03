@@ -1,15 +1,31 @@
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.schemas.ai import QuizGenerationRequest, QuizSubmission, AttentionActivityRequest, AttentionActivitySubmission
+from app.schemas.ai import QuizGenerationRequest, QuizSubmission, AttentionActivityRequest, AttentionActivitySubmission, PlayZoneGenerateRequest
 from app.services.quiz_generator import DynamicQuizGenerator
 from app.services.agents.quiz_agent import compute_question_hash
 from app.api.deps import get_current_user
 from app.models.user import User
+from app.models.course import Course, Module
 from app.models.quiz import Quiz, QuizQuestion, QuizAttempt
+from app.services.course_security import CourseSecurityService
 
 router = APIRouter(prefix="/quizzes", tags=["Adaptive Quizzes"])
+
+@router.post("/playzone/generate", response_model=Dict[str, Any])
+def generate_playzone_questions(
+    req: PlayZoneGenerateRequest,
+    current_user: User = Depends(get_current_user)
+):
+    from app.services.playzone_service import PlayZoneService
+    return PlayZoneService.generate_playzone_content(
+        category=req.category,
+        interest=req.interest,
+        exclude_questions=req.exclude_questions or [],
+        num_questions=req.num_questions or 3
+    )
+
 
 @router.post("/generate", response_model=Dict[str, Any])
 def generate_adaptive_quiz(
@@ -17,6 +33,14 @@ def generate_adaptive_quiz(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    if req.module_id is not None:
+        mod = db.query(Module).filter(Module.id == req.module_id).first()
+        if mod:
+            CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
+    elif req.course_id is not None:
+        if db.query(Course).filter(Course.id == req.course_id).first():
+            CourseSecurityService.verify_course_entitlement(db, current_user, req.course_id)
+
     quiz_data = DynamicQuizGenerator.generate_adaptive_quiz(req, db)
     
     # Save quiz header and questions into PostgreSQL quizzes & quiz_questions tables
@@ -63,6 +87,8 @@ def generate_adaptive_quiz(
                     "text": q_text,
                     "options": opts,
                     "correct_index": c_idx,
+                    "correct_answer": c_idx,
+                    "correct_option_index": c_idx,
                     "correct": c_idx,
                     "explanation": expl,
                     "topic": q_topic,
@@ -89,6 +115,16 @@ def submit_quiz(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    quiz_obj = db.query(Quiz).filter(Quiz.id == submission.quiz_id).first()
+    if quiz_obj:
+        if quiz_obj.is_final_assessment:
+            raise HTTPException(
+                status_code=403,
+                detail="Final assessments must be submitted through the final assessment endpoint.",
+            )
+        if quiz_obj.course_id:
+            CourseSecurityService.verify_course_entitlement(db, current_user, quiz_obj.course_id)
+
     # Fetch real QuizQuestion rows for the submitted quiz_id from database
     quiz_questions = db.query(QuizQuestion).filter(QuizQuestion.quiz_id == submission.quiz_id).order_by(QuizQuestion.id).all()
     
@@ -124,9 +160,45 @@ def submit_quiz(
     current_user.total_xp = (current_user.total_xp or 0) + xp_earned
     db.commit()
 
+    # Phase 3: Update student's concept mastery from quiz results
+    try:
+        from app.services.learning_profile_service import LearningProfileService
+        quiz_concept = "general"
+        if quiz_obj and quiz_obj.title:
+            title_clean = quiz_obj.title.replace("Adaptive Quiz:", "").replace("Adaptive Knowledge Check:", "").replace("Adaptive Micro-Check:", "").strip()
+            if title_clean:
+                quiz_concept = title_clean
+        
+        question_evals = []
+        if quiz_questions:
+            for i, q in enumerate(quiz_questions):
+                is_correct = (i < len(submitted_answers) and submitted_answers[i] == q.correct_option_index)
+                question_evals.append({
+                    "concept": quiz_concept,
+                    "correct": is_correct,
+                    "partial": False
+                })
+        else:
+            for ans in submitted_answers:
+                question_evals.append({
+                    "concept": quiz_concept,
+                    "correct": (ans == 0),
+                    "partial": False
+                })
+
+        LearningProfileService.calculate_mastery_from_quiz(
+            db=db,
+            student_id=current_user.id,
+            quiz_attempt={
+                "questions": question_evals,
+                "score_percent": score_percentage
+            }
+        )
+    except Exception as mastery_err:
+        pass
+
     # Log real learning activity event in PostgreSQL
     from app.services.activity_service import ActivityService
-    quiz_obj = db.query(Quiz).filter(Quiz.id == submission.quiz_id).first()
     quiz_title = quiz_obj.title if quiz_obj else "Adaptive Knowledge Check"
     ActivityService.log_event(
         db=db,
@@ -150,6 +222,7 @@ def submit_quiz(
     }
 
 
+@router.post("/attention-activity", response_model=Dict[str, Any])
 @router.post("/attention-activity/generate", response_model=Dict[str, Any])
 def generate_attention_activity(
     req: AttentionActivityRequest,
@@ -162,6 +235,9 @@ def generate_attention_activity(
     # Fetch context from video knowledge if available
     video_knowledge = None
     if req.module_id:
+        mod = db.query(Module).filter(Module.id == req.module_id).first()
+        if mod:
+            CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
         from app.models.course import VideoKnowledge
         vk = db.query(VideoKnowledge).filter(VideoKnowledge.module_id == req.module_id).first()
         if vk:
@@ -171,6 +247,9 @@ def generate_attention_activity(
                 "definitions": vk.definitions or {},
                 "important_points": vk.important_points or []
             }
+    elif req.course_id is not None:
+        if db.query(Course).filter(Course.id == req.course_id).first():
+            CourseSecurityService.verify_course_entitlement(db, current_user, req.course_id)
 
     activity = AttentionActivityAgent.generate_activity(
         topic=req.topic,
@@ -192,6 +271,20 @@ def submit_attention_activity(
 ):
     from app.services.activity_service import ActivityService
     from app.services.intervention_engine import InterventionEngine
+
+    if submission.module_id is not None:
+        mod = db.query(Module).filter(Module.id == submission.module_id).first()
+        if mod is not None:
+            CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
+            if submission.course_id is not None and submission.course_id != mod.course_id:
+                if db.query(Course).filter(Course.id == submission.course_id).first():
+                    CourseSecurityService.verify_course_entitlement(db, current_user, submission.course_id)
+        elif submission.course_id is not None:
+            if db.query(Course).filter(Course.id == submission.course_id).first():
+                CourseSecurityService.verify_course_entitlement(db, current_user, submission.course_id)
+    elif submission.course_id is not None:
+        if db.query(Course).filter(Course.id == submission.course_id).first():
+            CourseSecurityService.verify_course_entitlement(db, current_user, submission.course_id)
 
     xp_earned = 30 if submission.completed else 10
     current_user.total_xp = (current_user.total_xp or 0) + xp_earned

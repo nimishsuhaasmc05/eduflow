@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Float, Boolean, JSON
+from sqlalchemy.orm import relationship
 from app.core.database import Base
 
 class Course(Base):
@@ -17,7 +18,7 @@ class Course(Base):
     rating = Column(Float, default=4.8)
     teacher_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     is_premium = Column(Boolean, default=False, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 class Module(Base):
     __tablename__ = "course_modules"
@@ -31,7 +32,7 @@ class Module(Base):
     video_url = Column(String, nullable=True)
     source_type = Column(String, default="url")  # url, uploaded_file
     transcript = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 class Enrollment(Base):
     __tablename__ = "enrollments"
@@ -40,9 +41,13 @@ class Enrollment(Base):
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     course_id = Column(Integer, ForeignKey("courses.id"), nullable=False)
     progress_percentage = Column(Float, default=0.0)
-    last_accessed_at = Column(DateTime, default=datetime.utcnow)
-    enrolled_at = Column(DateTime, default=datetime.utcnow)
+    last_accessed_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    enrolled_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     is_completed = Column(Boolean, default=False)
+    final_assessment_passed = Column(Boolean, default=False, nullable=False)
+    final_assessment_score = Column(Float, nullable=True)
+    final_assessment_attempt_count = Column(Integer, default=0, nullable=False)
+    proctoring_review_approved_at = Column(DateTime, nullable=True)
 
 class VideoKnowledge(Base):
     __tablename__ = "video_knowledge"
@@ -70,8 +75,41 @@ class VideoKnowledge(Base):
     confidence = Column(Float, default=0.95)
     analysis_model = Column(String, default="gemini-3.6-flash")
     analysis_version = Column(String, default="v1.0")
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    extraction_status = Column(String, default="COMPLETED", nullable=False)
+    extraction_error = Column(Text, nullable=True)
+    is_timestamped = Column(Boolean, default=False, nullable=False)
+    video_duration_seconds = Column(Float, nullable=True)
+    content_hash = Column(String, index=True, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+    segments = relationship(
+        "LessonKnowledgeSegment",
+        back_populates="video_knowledge",
+        cascade="all, delete-orphan",
+        order_by="LessonKnowledgeSegment.segment_index",
+    )
+
+
+class LessonKnowledgeSegment(Base):
+    __tablename__ = "lesson_knowledge_segments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    video_knowledge_id = Column(Integer, ForeignKey("video_knowledge.id", ondelete="CASCADE"), nullable=False, index=True)
+    course_id = Column(Integer, ForeignKey("courses.id"), nullable=True, index=True)
+    module_id = Column(Integer, ForeignKey("course_modules.id"), nullable=True, index=True)
+    segment_index = Column(Integer, nullable=False, default=0)
+    start_seconds = Column(Float, nullable=True)
+    end_seconds = Column(Float, nullable=True)
+    title = Column(String, nullable=False)
+    concepts = Column(JSON, nullable=True)
+    important_points = Column(JSON, nullable=True)
+    terminology = Column(JSON, nullable=True)
+    source_evidence = Column(Text, nullable=False)
+    is_timestamped = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+    video_knowledge = relationship("VideoKnowledge", back_populates="segments")
 
 class Certificate(Base):
     __tablename__ = "certificates"
@@ -80,7 +118,7 @@ class Certificate(Base):
     student_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     course_id = Column(Integer, ForeignKey("courses.id"), nullable=False)
     certificate_code = Column(String, unique=True, nullable=False)
-    issued_at = Column(DateTime, default=datetime.utcnow)
+    issued_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
 class RAGChunk(Base):
@@ -94,7 +132,7 @@ class RAGChunk(Base):
     chunk_index = Column(Integer, default=0)
     source_type = Column(String, default="transcript")  # transcript, description, video_knowledge
     metadata_json = Column(JSON, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
 
@@ -111,5 +149,5 @@ class ActivityEvent(Base):
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
     xp_earned = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
 

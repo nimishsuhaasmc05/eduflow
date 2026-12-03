@@ -60,17 +60,17 @@ export interface LearnerStateInfo {
 }
 
 const CONFIG = {
-  STARTUP_GRACE_PERIOD_MS: 15000,      // 15 seconds lesson startup grace
+  STARTUP_GRACE_PERIOD_MS: 12000,      // 12 seconds lesson startup grace
   ROLLING_WINDOW_MS: 5000,             // 5 seconds rolling temporal window
-  MIN_OBSERVATIONS_FOR_DECISION: 30,   // At least 30 valid frames (~1-2s at 30fps)
+  MIN_OBSERVATIONS_FOR_DECISION: 20,   // At least 20 valid frames (~1s at 20-30fps)
   MIN_FACE_PRESENCE_RATIO: 0.50,       // Must have face in >= 50% of window
-  FOCUSED_THRESHOLD: 0.68,             // 68%+ = FOCUSED
-  ENGAGED_THRESHOLD: 0.48,             // 48%-67% = ENGAGED
-  LOW_ENGAGEMENT_THRESHOLD: 0.45,      // < 45% = candidate LOW_ENGAGEMENT
-  SUSTAINED_LOW_MS: 5000,              // Must persist 5 full seconds in rolling buffer
-  HOLD_STATE_MS: 2500,                 // 2.5s hold before committing discrete state change
+  FOCUSED_THRESHOLD: 0.65,             // 65%+ = FOCUSED
+  ENGAGED_THRESHOLD: 0.50,             // 50%-64% = ENGAGED
+  LOW_ENGAGEMENT_THRESHOLD: 0.48,      // < 48% = candidate LOW_ENGAGEMENT
+  SUSTAINED_LOW_MS: 30000,             // 30s sustained disengagement in rolling buffer
+  HOLD_STATE_MS: 2000,                 // 2s hold before committing discrete state change
   INACTIVE_TIMEOUT_MS: 120000,         // 2 min no interaction + no face = INACTIVE
-  FACE_LOSS_TIMEOUT_MS: 6000,          // 6s continuous face loss = INACTIVE
+  FACE_LOSS_TIMEOUT_MS: 5000,          // 5s continuous face loss = INACTIVE
 };
 
 export class LearnerStateClassifier {
@@ -185,27 +185,35 @@ export class LearnerStateClassifier {
     const isGazeAway = gazeDirection !== 'CENTER';
     const isHeadTurned = Math.abs(headPoseYaw) > 20 || Math.abs(headPosePitch) > 20;
 
-    // Instantaneous attention normalized, but protecting normal blinks from unfair penalty
-    let instantAttention = metrics.attention;
-    if (isNormalBlink && instantAttention < 0.50) {
-      // Normal human blink: retain neutral engagement during the 150ms blink
-      instantAttention = Math.max(instantAttention, 0.65);
-    }
+    // Exclude unavailable observations from rolling attention buffer so missing data never becomes 0.0
+    const hasValidObservation =
+      faceDetected &&
+      metrics.primary_state !== 'INSUFFICIENT_DATA' &&
+      metrics.attention !== null &&
+      Number.isFinite(metrics.attention);
 
-    // 1. PUSH INTO ROLLING BUFFER
-    this.observationBuffer.push({
-      timestamp: now,
-      attention: instantAttention,
-      ear: eyeDebug.avgEAR || 0.28,
-      eyeState: eyeDebug.eyeState,
-      isNormalBlink,
-      isProlongedClosure,
-      gazeAway: isGazeAway,
-      headTurned: isHeadTurned,
-      faceDetected,
-      mar: eyeDebug.mar || 0.15,
-      interactionGapMs,
-    });
+    if (hasValidObservation) {
+      let instantAttention = metrics.attention as number;
+      if (isNormalBlink && instantAttention < 0.50) {
+        // Normal human blink: retain neutral engagement during the 150ms blink
+        instantAttention = Math.max(instantAttention, 0.65);
+      }
+
+      // 1. PUSH VALID OBSERVATION INTO ROLLING BUFFER
+      this.observationBuffer.push({
+        timestamp: now,
+        attention: instantAttention,
+        ear: eyeDebug.avgEAR || 0.28,
+        eyeState: eyeDebug.eyeState,
+        isNormalBlink,
+        isProlongedClosure,
+        gazeAway: isGazeAway,
+        headTurned: isHeadTurned,
+        faceDetected,
+        mar: eyeDebug.mar || 0.15,
+        interactionGapMs,
+      });
+    }
 
     // 2. PRUNE BUFFER (Keep only last ROLLING_WINDOW_MS)
     const windowCutoff = now - CONFIG.ROLLING_WINDOW_MS;
@@ -243,19 +251,46 @@ export class LearnerStateClassifier {
 
     if (!sufficientData) {
       candidateState = 'INSUFFICIENT_DATA';
-      confidence = Math.min(0.85, sessionAgeMs / CONFIG.STARTUP_GRACE_PERIOD_MS);
+      confidence = 0.0; // Never assign artificial confidence to missing/insufficient observations
       this.lowEngagementStartTime = null;
       this.offTaskDurationMs = 0;
       this.offTaskLikelihood = 'LOW';
-    } else if (faceLostMs > CONFIG.FACE_LOSS_TIMEOUT_MS || interactionGapMs > CONFIG.INACTIVE_TIMEOUT_MS) {
+    } else if (faceLostMs > CONFIG.FACE_LOSS_TIMEOUT_MS || !hasValidObservation) {
+      // Missing face is unavailable visual data, never proof of low engagement or distraction
+      candidateState = 'INSUFFICIENT_DATA';
+      confidence = 0.0;
+      this.lowEngagementStartTime = null;
+      this.offTaskDurationMs = 0;
+      this.offTaskLikelihood = 'LOW';
+    } else if (interactionGapMs > CONFIG.INACTIVE_TIMEOUT_MS) {
       candidateState = 'LOW_ENGAGEMENT';
       confidence = 0.90;
       this.offTaskLikelihood = 'HIGH';
     } else {
-      // Evaluate multi-signal evidence over the rolling window
+      // Evaluate multi-signal evidence over the rolling window:
+      // Disengagement is confirmed when:
+      // 1. Probable off-screen distraction is sustained (e.g. looking down at desk/phone)
+      // 2. Or average attention is low (< 0.48) with supporting cues (gaze away, prolonged closure, or head turn)
+      // 3. Or severely depleted attention (< 0.38)
+      const isProbableDistraction = (eyeDebug as any).isProbableOffscreenDistraction ||
+        Boolean((eyeDebug as any).probableDistractionDurationMs && (eyeDebug as any).probableDistractionDurationMs >= CONFIG.SUSTAINED_LOW_MS);
+
+      const isDistractedSignal =
+        metrics.primary_state === 'DISTRACTION' ||
+        (metrics.distraction !== null && metrics.distraction >= 0.60) ||
+        gazeAwayCount >= (observationCount * 0.50) ||
+        headTurnedCount >= (observationCount * 0.50);
+
       const isMultiSignalDisengagement = (
-        (avgAttention < CONFIG.LOW_ENGAGEMENT_THRESHOLD) &&
-        (prolongedClosureCount >= 5 || gazeAwayCount >= (observationCount * 0.45) || headTurnedCount >= (observationCount * 0.45) || interactionGapMs > 25000)
+        isProbableDistraction ||
+        isDistractedSignal ||
+        (avgAttention < CONFIG.LOW_ENGAGEMENT_THRESHOLD && (
+          prolongedClosureCount >= 2 ||
+          gazeAwayCount >= (observationCount * 0.30) ||
+          headTurnedCount >= (observationCount * 0.30) ||
+          interactionGapMs > 20000
+        )) ||
+        (avgAttention < 0.45)
       );
 
       if (isMultiSignalDisengagement) {
@@ -264,10 +299,10 @@ export class LearnerStateClassifier {
         }
         this.offTaskDurationMs = now - this.lowEngagementStartTime;
 
-        if (this.offTaskDurationMs >= CONFIG.SUSTAINED_LOW_MS) {
+        if (this.offTaskDurationMs >= CONFIG.SUSTAINED_LOW_MS || (isProbableDistraction && this.offTaskDurationMs >= 15000)) {
           candidateState = 'LOW_ENGAGEMENT';
           this.offTaskLikelihood = 'HIGH';
-          confidence = 0.82;
+          confidence = isProbableDistraction ? 0.92 : 0.84;
         } else {
           // Still in the observation window before confirming low engagement
           candidateState = this.currentAppLearnerState === 'LOW_ENGAGEMENT' ? 'LOW_ENGAGEMENT' : 'ENGAGED';
@@ -275,10 +310,17 @@ export class LearnerStateClassifier {
           confidence = 0.65;
         }
       } else {
-        // Clear low engagement timers upon clear on-screen engagement
-        this.lowEngagementStartTime = null;
-        this.offTaskDurationMs = 0;
-        this.offTaskLikelihood = 'LOW';
+        // Clear low engagement timers only upon clear on-screen engagement (>= 50% and not looking away)
+        if (
+          avgAttention >= CONFIG.ENGAGED_THRESHOLD &&
+          metrics.primary_state !== 'DISTRACTION' &&
+          gazeAwayCount < (observationCount * 0.30) &&
+          headTurnedCount < (observationCount * 0.30)
+        ) {
+          this.lowEngagementStartTime = null;
+          this.offTaskDurationMs = 0;
+          this.offTaskLikelihood = 'LOW';
+        }
 
         if (avgAttention >= CONFIG.FOCUSED_THRESHOLD) {
           candidateState = 'FOCUSED';

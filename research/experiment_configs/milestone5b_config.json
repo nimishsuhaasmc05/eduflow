@@ -1,0 +1,24 @@
+{
+  "milestone": "5B",
+  "description": "Full 4-fold inner-OOF training, Platt calibration, threshold selection, and frozen outer-test evaluation for G-CausalL2 and G-Raw on Binary Boredom.",
+  "cv_strategy": "Identical outer 5-fold StratifiedGroupKFold (outer_folds_manifest.csv) + full 4-fold inner StratifiedGroupKFold (all 4 inner folds trained & held out)",
+  "seeds": [42, 100, 2024],
+  "seed_decision": "Preserved exact Milestone 3/4 seed configuration [42, 100, 2024] instead of [42, 2024, 777] for strict 1:1 comparability with Milestone 3 and Milestone 4.",
+  "epochs": 15,
+  "batch_size": 32,
+  "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+  "loss": "Unweighted CrossEntropyLoss",
+  "selection_metric": "inner_val_pr_auc",
+  "calibration": {
+    "method": "Platt scaling (LogisticRegression(C=1.0) on inner_oof logit_1 - logit_0)",
+    "threshold_grid": "0.10 to 0.90 step 0.01 (81 points)",
+    "threshold_metric": "Macro F1 on calibrated inner-OOF probabilities",
+    "tie_breaking_rule": "Highest Macro F1; ties broken by closest threshold to 0.50, then lowest threshold."
+  },
+  "models": {
+    "G-CausalL2": "e_t / (||e_t||_2 + 1e-8) per valid frame (strictly causal, 0 future frames)",
+    "G-Raw": "Raw frozen EfficientNet-B0 embeddings e_t (comparison baseline)"
+  },
+  "target": "binary_boredom",
+  "expected_inner_runs": 120
+}

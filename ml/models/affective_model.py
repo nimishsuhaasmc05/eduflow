@@ -12,10 +12,10 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-# Standard AffectNet 8-class emotion index mapping
+# Standard AffectNet 8-class emotion index mapping (matching HSEmotion checkpoint weights)
 AFFECTNET_EMOTIONS = [
-    "Neutral", "Happy", "Sad", "Surprise", 
-    "Fear", "Disgust", "Anger", "Contempt"
+    "Anger", "Contempt", "Disgust", "Fear",
+    "Happy", "Neutral", "Sad", "Surprise"
 ]
 
 # Target Edu-Flow Cognitive & Affective States

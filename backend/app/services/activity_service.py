@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from sqlalchemy.orm import Session
 from app.models.course import ActivityEvent
@@ -30,7 +30,7 @@ class ActivityService:
                 title=title,
                 description=description,
                 xp_earned=xp_earned,
-                created_at=datetime.utcnow()
+                created_at=datetime.now(timezone.utc)
             )
             db.add(event)
             db.commit()
@@ -66,7 +66,7 @@ class ActivityService:
                     "title": ev.title,
                     "description": ev.description,
                     "xp_earned": ev.xp_earned,
-                    "created_at": ev.created_at.isoformat() if ev.created_at else datetime.utcnow().isoformat()
+                    "created_at": ev.created_at.isoformat() if ev.created_at else datetime.now(timezone.utc).isoformat()
                 })
             return results
         except Exception as e:

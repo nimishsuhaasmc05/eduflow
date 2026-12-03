@@ -20,7 +20,51 @@ def extract_youtube_id(url: Optional[str]) -> Optional[str]:
 def is_youtube_url(url: Optional[str]) -> bool:
     return extract_youtube_id(url) is not None
 
+def format_seconds_to_timestamp(seconds: float) -> str:
+    """Formats float/int seconds into 'MM:SS' or 'HH:MM:SS' string."""
+    try:
+        total = int(max(0, seconds))
+        hrs = total // 3600
+        mins = (total % 3600) // 60
+        secs = total % 60
+        if hrs > 0:
+            return f"{hrs:02d}:{mins:02d}:{secs:02d}"
+        return f"{mins:02d}:{secs:02d}"
+    except Exception:
+        return "00:00"
+
+def fetch_timestamped_youtube_transcript(video_url: Optional[str]):
+    """
+    Fetches public YouTube captions with start timestamps and durations.
+    Returns list of dicts: [{'text': str, 'start': float, 'duration': float}], or empty list.
+    """
+    video_id = extract_youtube_id(video_url)
+    if not video_id:
+        return []
+
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+        api = YouTubeTranscriptApi()
+        fetched = api.fetch(video_id)
+        results = []
+        for item in fetched:
+            t = getattr(item, 'text', None) if not isinstance(item, dict) else item.get('text')
+            s = getattr(item, 'start', 0.0) if not isinstance(item, dict) else item.get('start', 0.0)
+            d = getattr(item, 'duration', 0.0) if not isinstance(item, dict) else item.get('duration', 0.0)
+            if t:
+                results.append({
+                    "text": str(t).strip(),
+                    "start": float(s),
+                    "duration": float(d),
+                    "formatted_start": format_seconds_to_timestamp(float(s))
+                })
+        return results
+    except Exception as e:
+        logger.warning("Could not fetch timestamped YouTube transcript for video %s: %s", video_id, e)
+        return []
+
 def auto_fetch_youtube_transcript(video_url: Optional[str]) -> Optional[str]:
+
     """
     Attempts server-side fetching of public YouTube captions using youtube-transcript-api.
     Returns transcript text if available, or None if unavailable/error.

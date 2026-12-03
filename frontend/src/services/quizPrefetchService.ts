@@ -122,7 +122,7 @@ export const quizPrefetchService = {
         const qId = String(q.id || computeClientQuestionHash(q.question || q.text || '', q.topic || topic));
         return !seenIds.has(qId);
       });
-      if (unseenCached.length >= 3) {
+      if (unseenCached.length >= 1) {
         return {
           ...cached,
           questions: unseenCached.slice(0, 3)
@@ -137,7 +137,7 @@ export const quizPrefetchService = {
       return !seenIds.has(qId);
     });
 
-    if (!forceRefresh && unseenFromBank.length >= 3) {
+    if (!forceRefresh && unseenFromBank.length >= 1) {
       const payload: PreloadedQuizData = {
         quiz_id: Date.now(),
         title: `Adaptive Micro-Quiz: ${topic}`,
@@ -170,14 +170,24 @@ export const quizPrefetchService = {
         });
 
         if (res && Array.isArray(res.questions) && res.questions.length > 0) {
-          // Tag each question with stable ID if missing
+          // Tag each question with stable ID and synchronized answer indexes
           const enrichedQuestions = res.questions.map((q: any, idx: number) => {
             const hash = String(q.question_hash || q.question_id || q.id || computeClientQuestionHash(q.question || q.text || `Q_${idx}`, q.topic || topic));
+            const cIdx = typeof q.correct_answer === 'number'
+              ? q.correct_answer
+              : (typeof q.correct_index === 'number'
+                ? q.correct_index
+                : (typeof q.correct_option_index === 'number'
+                  ? q.correct_option_index
+                  : (typeof q.correct === 'number' ? q.correct : 0)));
             return {
               ...q,
               id: hash,
               question_hash: hash,
               raw_id: q.raw_id || idx + 1,
+              correct_answer: cIdx,
+              correct_index: cIdx,
+              correct_option_index: cIdx,
             };
           });
 
@@ -229,7 +239,7 @@ export const quizPrefetchService = {
       return !seenIds.has(qId);
     });
 
-    if (unseen.length >= 3) {
+    if (unseen.length >= 1) {
       return {
         ...cached,
         questions: unseen.slice(0, 3),

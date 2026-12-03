@@ -1,0 +1,27 @@
+{
+  "milestone": "3",
+  "cv_strategy": "Outer 5-fold StratifiedGroupKFold (46 subjects) + Inner 4-fold StratifiedGroupKFold (fold 0 as inner_val)",
+  "seeds": [42, 100, 2024],
+  "epochs": 15,
+  "batch_size": 32,
+  "optimizer": "AdamW(lr=1e-3, weight_decay=1e-3)",
+  "targets": {
+    "binary_boredom": {
+      "num_classes": 2,
+      "loss": "Unweighted CrossEntropyLoss",
+      "selection_metric": "inner_val_pr_auc",
+      "calibration_methods": ["uncalibrated", "platt", "temperature"]
+    },
+    "four_class_boredom": {
+      "num_classes": 4,
+      "loss": "Class-weighted CrossEntropyLoss (clipped [0.2, 10.0] on inner_train)",
+      "selection_metric": "inner_val_macro_f1",
+      "calibration_methods": ["uncalibrated", "temperature"]
+    }
+  },
+  "models": {
+    "G-Raw": "Frozen EffNet (1280->64) || MediaPipe (12->32) -> Packed BiGRU(96, 32)",
+    "G-Delta-Causal": "Causal opening-prefix centered (W=10, 2.0s) + first-order delta (2560->64) || MediaPipe (12->32) -> Packed BiGRU(96, 32)",
+    "G-ClipCenter-Oracle": "Non-causal full-clip centered + first-order delta (2560->64) || MediaPipe (12->32) -> Packed BiGRU(96, 32)"
+  }
+}

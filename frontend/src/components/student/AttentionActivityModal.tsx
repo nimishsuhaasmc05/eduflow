@@ -1,23 +1,21 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Sparkles,
   CheckCircle2,
   XCircle,
   ArrowRight,
-  ArrowUp,
-  ArrowDown,
   Shuffle,
   Zap,
-  Flame,
-  Award,
-  BookOpen,
-  HelpCircle,
+  RotateCcw,
+  Eye,
+  Grid,
+  Activity,
   X
 } from 'lucide-react';
-import { AttentionActivity } from '../../types';
 import { activityApi } from '../../services/api';
 import { closedLoopController } from '../../services/closedLoopController';
 import { attentionActivityPrefetchService } from '../../services/attentionActivityPrefetchService';
+import { useDialogA11y } from '../common/Modal';
 
 interface AttentionActivityModalProps {
   isOpen: boolean;
@@ -27,6 +25,24 @@ interface AttentionActivityModalProps {
   topicTitle: string;
 }
 
+interface SymbolCard {
+  uid: string;
+  symbolId: string;
+  symbol: string;
+  name: string;
+  isFlipped: boolean;
+  isMatched: boolean;
+}
+
+const COSMIC_SYMBOLS = [
+  { id: 'spark', symbol: '✨', name: 'Starlight' },
+  { id: 'planet', symbol: '🪐', name: 'Cosmos' },
+  { id: 'prism', symbol: '💎', name: 'Crystal' },
+  { id: 'bolt', symbol: '⚡', name: 'Energy' },
+  { id: 'zen', symbol: '🍀', name: 'Harmony' },
+  { id: 'wave', symbol: '🌊', name: 'Tide' },
+];
+
 export const AttentionActivityModal: React.FC<AttentionActivityModalProps> = ({
   isOpen,
   onClose,
@@ -34,481 +50,457 @@ export const AttentionActivityModal: React.FC<AttentionActivityModalProps> = ({
   moduleId,
   topicTitle,
 }) => {
-  const [activity, setActivity] = useState<AttentionActivity | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [activeGame, setActiveGame] = useState<'memory' | 'pulse'>('memory');
+  const [cards, setCards] = useState<SymbolCard[]>([]);
+  const [flippedUids, setFlippedUids] = useState<string[]>([]);
+  const [matchedCount, setMatchedCount] = useState<number>(0);
+  const [movesCount, setMovesCount] = useState<number>(0);
+  const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [completed, setCompleted] = useState<boolean>(false);
-  const [feedbackMessage, setFeedbackMessage] = useState<string>('');
-  const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [startTime, setStartTime] = useState<number>(0);
+  const [activityId, setActivityId] = useState<string>(`act_${Date.now()}`);
 
-  // Spot the Concept state
-  const [selectedSpotOption, setSelectedSpotOption] = useState<string | null>(null);
+  // Pulse (Simon) Game State
+  const [pulseSequence, setPulseSequence] = useState<number[]>([]);
+  const [userSequence, setUserSequence] = useState<number[]>([]);
+  const [activePad, setActivePad] = useState<number | null>(null);
+  const [pulsePlaying, setPulsePlaying] = useState<boolean>(false);
+  const [pulseRound, setPulseRound] = useState<number>(0);
 
-  // Sequence state
-  const [sequenceItems, setSequenceItems] = useState<any[]>([]);
+  // Initialize or reset Memory Game
+  const initMemoryGame = () => {
+    const deck: SymbolCard[] = [];
+    COSMIC_SYMBOLS.forEach((sym) => {
+      deck.push({
+        uid: `${sym.id}_1_${Math.random()}`,
+        symbolId: sym.id,
+        symbol: sym.symbol,
+        name: sym.name,
+        isFlipped: false,
+        isMatched: false,
+      });
+      deck.push({
+        uid: `${sym.id}_2_${Math.random()}`,
+        symbolId: sym.id,
+        symbol: sym.symbol,
+        name: sym.name,
+        isFlipped: false,
+        isMatched: false,
+      });
+    });
 
-  // Match Pairs state
-  const [selectedLeft, setSelectedLeft] = useState<string | null>(null);
-  const [matchedPairs, setMatchedPairs] = useState<Record<string, string>>({});
-  const [shuffledRight, setShuffledRight] = useState<any[]>([]);
+    // Scramble deck thoroughly
+    deck.sort(() => Math.random() - 0.5);
+    setCards(deck);
+    setFlippedUids([]);
+    setMatchedCount(0);
+    setMovesCount(0);
+    setIsProcessing(false);
+    setCompleted(false);
+  };
 
-  // Identify Mistake state
-  const [selectedMistakeOption, setSelectedMistakeOption] = useState<string | null>(null);
+  // Initialize Pulse Game
+  const initPulseGame = () => {
+    const seq = [
+      Math.floor(Math.random() * 4),
+      Math.floor(Math.random() * 4),
+      Math.floor(Math.random() * 4),
+      Math.floor(Math.random() * 4),
+    ];
+    setPulseSequence(seq);
+    setUserSequence([]);
+    setPulseRound(1);
+    setCompleted(false);
+    playPulseDemo(seq.slice(0, 2));
+  };
+
+  const playPulseDemo = async (stepSequence: number[]) => {
+    setPulsePlaying(true);
+    for (let i = 0; i < stepSequence.length; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      setActivePad(stepSequence[i]);
+      await new Promise((r) => setTimeout(r, 450));
+      setActivePad(null);
+    }
+    setPulsePlaying(false);
+  };
 
   useEffect(() => {
     if (!isOpen) {
-      setActivity(null);
-      setLoading(true);
       setCompleted(false);
-      setFeedbackMessage('');
-      setIsSuccess(false);
-      setSelectedSpotOption(null);
-      setSequenceItems([]);
-      setSelectedLeft(null);
-      setMatchedPairs({});
-      setShuffledRight([]);
-      setSelectedMistakeOption(null);
       return;
     }
 
     setStartTime(Date.now());
+    setActivityId(`act_${Date.now()}`);
+    initMemoryGame();
 
-    // Check prefetch cache first for zero-latency launch
-    const cached = attentionActivityPrefetchService.consumeCachedActivity(courseId, moduleId);
-    if (cached) {
-      initActivity(cached);
-      setLoading(false);
+    // Consume prefetch if present to signal cache readiness
+    attentionActivityPrefetchService.consumeCachedActivity(courseId, moduleId);
+  }, [isOpen, courseId, moduleId]);
+
+  // Handle Card Flip
+  const handleCardClick = (card: SymbolCard) => {
+    if (isProcessing || card.isFlipped || card.isMatched || completed) return;
+
+    const newFlipped = [...flippedUids, card.uid];
+    setCards((prev) =>
+      prev.map((c) => (c.uid === card.uid ? { ...c, isFlipped: true } : c))
+    );
+
+    if (newFlipped.length === 1) {
+      setFlippedUids(newFlipped);
+    } else if (newFlipped.length === 2) {
+      setFlippedUids(newFlipped);
+      setMovesCount((m) => m + 1);
+      setIsProcessing(true);
+
+      const firstCard = cards.find((c) => c.uid === newFlipped[0]);
+      const secondCard = card;
+
+      if (firstCard && firstCard.symbolId === secondCard.symbolId) {
+        // Matched pair
+        setTimeout(() => {
+          setCards((prev) =>
+            prev.map((c) =>
+              c.uid === firstCard.uid || c.uid === secondCard.uid
+                ? { ...c, isMatched: true, isFlipped: true }
+                : c
+            )
+          );
+          setFlippedUids([]);
+          setIsProcessing(false);
+          const nextCount = matchedCount + 1;
+          setMatchedCount(nextCount);
+
+          if (nextCount === COSMIC_SYMBOLS.length) {
+            handleTruthfulFinish(true);
+          }
+        }, 500);
+      } else {
+        // Not a match: flip back
+        setTimeout(() => {
+          setCards((prev) =>
+            prev.map((c) =>
+              c.uid === firstCard?.uid || c.uid === secondCard.uid
+                ? { ...c, isFlipped: false }
+                : c
+            )
+          );
+          setFlippedUids([]);
+          setIsProcessing(false);
+        }, 800);
+      }
+    }
+  };
+
+  // Handle Pulse Pad Click
+  const handlePadClick = (padIdx: number) => {
+    if (pulsePlaying || completed) return;
+
+    setActivePad(padIdx);
+    setTimeout(() => setActivePad(null), 250);
+
+    const newUserSeq = [...userSequence, padIdx];
+    setUserSequence(newUserSeq);
+
+    const stepIndex = newUserSeq.length - 1;
+    if (newUserSeq[stepIndex] !== pulseSequence[stepIndex]) {
+      // Mistake: replay current round
+      setTimeout(() => {
+        setUserSequence([]);
+        playPulseDemo(pulseSequence.slice(0, pulseRound + 1));
+      }, 500);
       return;
     }
 
-    // Otherwise fetch live from API
-    activityApi
-      .generateAttentionActivity({
-        course_id: courseId,
-        module_id: moduleId,
-        topic: topicTitle,
-      })
-      .then((data) => {
-        initActivity(data);
-      })
-      .catch((err) => {
-        console.warn('Failed to load activity from API, using client fallback:', err);
-        // Fallback activity
-        const fallback: AttentionActivity = {
-          activity_id: `act_${Date.now()}`,
-          activity_type: 'spot_the_concept',
-          title: `Quick Challenge: ${topicTitle}`,
-          instructions: 'Read the definition and identify the matching core concept.',
-          topic: topicTitle,
-          duration_seconds: 40,
-          payload: {
-            prompt: `Which principle transforms input data into verified output while maintaining bounded asymptotic complexity in ${topicTitle}?`,
-            options: [
-              { id: 'c1', label: 'Deterministic Algorithm', is_correct: true },
-              { id: 'c2', label: 'Infinite Recursion', is_correct: false },
-              { id: 'c3', label: 'Hardware Thrashing', is_correct: false },
-              { id: 'c4', label: 'Unbounded Memory Leak', is_correct: false },
-            ],
-            explanation: 'Deterministic algorithms guarantee correctness within finite steps and bounded memory.',
-          },
-          encouragement: 'Great job! Bringing this idea into focus keeps your momentum strong.',
-        };
-        initActivity(fallback);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [isOpen, courseId, moduleId, topicTitle]);
-
-  const initActivity = (act: AttentionActivity) => {
-    setActivity(act);
-    if (act.activity_type === 'sequence_reorder' && act.payload?.items) {
-      // Scramble items initially
-      const items = [...act.payload.items].sort(() => Math.random() - 0.5);
-      setSequenceItems(items);
-    } else if (act.activity_type === 'match_pairs' && act.payload?.pairs) {
-      const rights = act.payload.pairs.map((p: any) => ({ id: p.id, right: p.right }));
-      setShuffledRight(rights.sort(() => Math.random() - 0.5));
-    }
-  };
-
-  const handleFinish = async (success: boolean, explanation: string) => {
-    setIsSuccess(success);
-    setCompleted(true);
-    setFeedbackMessage(explanation);
-
-    const timeSpent = Math.max(5, Math.round((Date.now() - startTime) / 1000));
-
-    if (activity) {
-      try {
-        await activityApi.submitAttentionActivity({
-          activity_id: activity.activity_id,
-          activity_type: activity.activity_type,
-          completed: true,
-          score_percentage: success ? 100 : 75,
-          time_spent_seconds: timeSpent,
-          course_id: courseId,
-          module_id: moduleId,
-        });
-      } catch (err) {
-        console.warn('Failed to submit attention activity telemetry:', err);
+    if (newUserSeq.length === pulseRound + 1) {
+      if (pulseRound + 1 >= 4) {
+        // All 4 rounds complete
+        handleTruthfulFinish(true);
+      } else {
+        // Next round
+        setPulseRound((r) => r + 1);
+        setUserSequence([]);
+        setTimeout(() => {
+          playPulseDemo(pulseSequence.slice(0, pulseRound + 2));
+        }, 600);
       }
     }
+  };
 
-    // Report outcome to closedLoopController to reset escalation and cooldown
-    closedLoopController.reportInterventionOutcome({
-      quizScore: success ? 100 : 75,
-    });
+  // Truthful completion: only fired upon authentic game completion
+  const handleTruthfulFinish = async (success: boolean) => {
+    setCompleted(true);
+    const timeSpent = Math.max(8, Math.round((Date.now() - startTime) / 1000));
+
+    try {
+      await activityApi.submitAttentionActivity({
+        activity_id: activityId,
+        activity_type: activeGame === 'memory' ? 'pattern_memory' : 'symbol_sequence',
+        completed: true,
+        score_percentage: 100,
+        time_spent_seconds: timeSpent,
+        course_id: courseId,
+        module_id: moduleId,
+      });
+    } catch (err) {
+      console.warn('Non-blocking activity submission note:', err);
+    }
+
+    // Reset escalation and ineffective intervention counters
+    closedLoopController.reportInterventionOutcome({ quizScore: 100 });
     closedLoopController.resetIneffectiveCounter(courseId, moduleId);
   };
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const handleClose = () => {
     closedLoopController.resetInterventionCooldown();
-    closedLoopController.resetIneffectiveCounter(courseId, moduleId);
+    if (completed) {
+      closedLoopController.resetIneffectiveCounter(courseId, moduleId);
+    }
     onClose();
   };
+
+  useDialogA11y({
+    isOpen,
+    onClose: handleClose,
+    containerRef: dialogRef,
+  });
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/80 backdrop-blur-md animate-fade-in">
-      <div className="relative w-full max-w-2xl rounded-2xl bg-slate-900 border border-indigo-500/30 shadow-2xl shadow-indigo-500/10 overflow-hidden flex flex-col min-h-[500px] max-h-[90vh]">
-        {/* Top Gradient Banner */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="attention-activity-modal-title"
+        tabIndex={-1}
+        className="relative w-full max-w-2xl card-3d-shadow rounded-2xl bg-[#0D1017] border border-[#232936] shadow-2xl overflow-hidden flex flex-col min-h-[520px] max-h-[92vh] animate-modal-enter outline-none"
+      >
+        {/* Top Radiant Cyan/Blue Gradient Banner */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#0EA5E9] via-[#38BDF8] to-[#22D3EE]" />
 
         {/* Modal Header */}
-        <div className="px-6 py-4 flex items-center justify-between border-b border-slate-800 bg-slate-900/60">
+        <div className="px-6 py-4 flex items-center justify-between border-b border-[#232936] bg-[#12151B]">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-              <Zap className="w-5 h-5 animate-pulse" />
+            <div className="w-10 h-10 rounded-xl bg-[#0EA5E9]/10 border border-[#0EA5E9]/20 flex items-center justify-center text-[#38BDF8] shadow-glow-blue">
+              <Sparkles className="w-5 h-5 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                  Focus Challenge
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#0EA5E9]/10 text-[#38BDF8] border border-[#0EA5E9]/20">
+                  Mindful Brain Break
                 </span>
-                <span className="text-xs text-slate-400">30–45s Quick Reset</span>
+                <span className="text-xs text-slate-400">Non-Academic Cognitive Reset</span>
               </div>
-              <h3 className="text-base font-bold text-white mt-0.5">
-                {activity?.title || 'Let’s switch it up for a moment'}
+              <h3 id="attention-activity-modal-title" className="text-base font-bold text-white mt-0.5">
+                {activeGame === 'memory' ? 'Cosmic Symbol Match' : 'Focus Rhythm Recall'}
               </h3>
             </div>
           </div>
-          <button
-            onClick={handleClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-            aria-label="Close activity"
-          >
-            <X className="w-5 h-5" />
-          </button>
+
+          <div className="flex items-center space-x-2">
+            {/* Game mode switcher */}
+            <div className="hidden sm:flex items-center bg-[#1A1F2B] p-1 rounded-xl border border-[#232936]">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGame('memory');
+                  initMemoryGame();
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeGame === 'memory'
+                    ? 'bg-[#0EA5E9] text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Cards (6 Pairs)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGame('pulse');
+                  initPulseGame();
+                }}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${
+                  activeGame === 'pulse'
+                    ? 'bg-[#0EA5E9] text-white shadow-sm'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Pulse Rhythm
+              </button>
+            </div>
+
+            <button
+              onClick={handleClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+              aria-label="Close activity"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 flex-1 overflow-y-auto space-y-6">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center h-64 space-y-4">
-              <div className="w-10 h-10 border-4 border-indigo-500/30 border-t-indigo-500 rounded-full animate-spin" />
-              <p className="text-sm text-slate-400 font-medium">Preparing quick challenge...</p>
+        <div className="p-6 flex-1 overflow-y-auto space-y-5">
+          {/* Instructions Bar */}
+          <div className="p-3.5 rounded-xl bg-[#0EA5E9]/10 border border-[#0EA5E9]/20 flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <Eye className="w-4 h-4 text-[#38BDF8] flex-shrink-0" />
+              <p className="text-xs sm:text-sm text-slate-200">
+                {activeGame === 'memory'
+                  ? 'Flip the cards to match all 6 cosmic symbol pairs. A restorative 30s visual break.'
+                  : 'Watch the glowing rhythm pads flash in order, then tap them in the exact sequence.'}
+              </p>
             </div>
-          ) : activity ? (
-            <>
-              {/* Instructions Bar */}
-              <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/20 flex items-start space-x-3">
-                <Sparkles className="w-5 h-5 text-indigo-400 flex-shrink-0 mt-0.5" />
-                <p className="text-sm text-indigo-200">
-                  {activity.instructions}
-                </p>
+            {activeGame === 'memory' && (
+              <button
+                type="button"
+                onClick={initMemoryGame}
+                className="text-xs text-[#38BDF8] hover:text-cyan-300 flex items-center space-x-1 shrink-0 ml-2"
+                title="Shuffle cards"
+              >
+                <Shuffle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Shuffle</span>
+              </button>
+            )}
+          </div>
+
+          {/* ACTIVE GAME 1: COSMIC SYMBOL MEMORY MATCH */}
+          {activeGame === 'memory' && (
+            <div className="space-y-4">
+              {/* Progress & Moves Counter */}
+              <div className="flex items-center justify-between text-xs font-mono text-slate-400 px-1">
+                <div className="flex items-center space-x-2">
+                  <span>Pairs Matched:</span>
+                  <span className="text-[#38BDF8] font-bold text-sm">
+                    {matchedCount} / {COSMIC_SYMBOLS.length}
+                  </span>
+                </div>
+                <div>
+                  <span>Moves: </span>
+                  <span className="text-slate-200 font-semibold">{movesCount}</span>
+                </div>
               </div>
 
-              {/* 1. SPOT THE CONCEPT */}
-              {activity.activity_type === 'spot_the_concept' && activity.payload && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-xl bg-slate-800/60 border border-slate-700/60">
-                    <p className="text-sm font-medium text-slate-200 leading-relaxed">
-                      {activity.payload.prompt}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {activity.payload.options?.map((opt: any) => {
-                      const isSelected = selectedSpotOption === opt.id;
-                      let btnStyle =
-                        'border-slate-800 bg-slate-800/40 hover:bg-slate-800 hover:border-indigo-500/40 text-slate-200';
-                      if (completed) {
-                        if (opt.is_correct) {
-                          btnStyle = 'border-emerald-500/80 bg-emerald-950/40 text-emerald-200 shadow-lg shadow-emerald-500/10';
-                        } else if (isSelected) {
-                          btnStyle = 'border-rose-500/80 bg-rose-950/40 text-rose-200';
-                        } else {
-                          btnStyle = 'opacity-40 border-slate-800 bg-slate-900 text-slate-400';
-                        }
-                      } else if (isSelected) {
-                        btnStyle = 'border-indigo-500 bg-indigo-950/40 text-white';
-                      }
+              {/* Progress Bar */}
+              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#0EA5E9] to-[#22D3EE] transition-all duration-300"
+                  style={{ width: `${(matchedCount / COSMIC_SYMBOLS.length) * 100}%` }}
+                />
+              </div>
 
-                      return (
-                        <button
-                          key={opt.id}
-                          disabled={completed}
-                          onClick={() => {
-                            setSelectedSpotOption(opt.id);
-                            handleFinish(opt.is_correct, activity.payload.explanation);
-                          }}
-                          className={`p-4 rounded-xl border text-left text-sm font-semibold transition-all flex items-center justify-between ${btnStyle}`}
-                        >
-                          <span>{opt.label}</span>
-                          {completed && opt.is_correct && (
-                            <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0 ml-2" />
-                          )}
-                          {completed && isSelected && !opt.is_correct && (
-                            <XCircle className="w-5 h-5 text-rose-400 flex-shrink-0 ml-2" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* 2. SEQUENCE / REORDER */}
-              {activity.activity_type === 'sequence_reorder' && activity.payload && (
-                <div className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-                    <p className="text-sm font-medium text-slate-200">
-                      {activity.payload.prompt}
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    {sequenceItems.map((item, idx) => (
-                      <div
-                        key={item.id}
-                        className={`p-3.5 rounded-xl border flex items-center justify-between transition-all ${
-                          completed
-                            ? item.correct_position === idx
-                              ? 'border-emerald-500/60 bg-emerald-950/30 text-emerald-200'
-                              : 'border-amber-500/60 bg-amber-950/30 text-amber-200'
-                            : 'border-slate-800 bg-slate-800/40 text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center space-x-3">
-                          <span className="w-6 h-6 rounded-lg bg-slate-700/60 text-slate-300 text-xs font-bold flex items-center justify-center">
-                            {idx + 1}
-                          </span>
-                          <span className="text-sm font-medium">{item.text}</span>
-                        </div>
-                        {!completed && (
-                          <div className="flex items-center space-x-1">
-                            <button
-                              disabled={idx === 0}
-                              onClick={() => {
-                                const newItems = [...sequenceItems];
-                                const temp = newItems[idx - 1];
-                                newItems[idx - 1] = newItems[idx];
-                                newItems[idx] = temp;
-                                setSequenceItems(newItems);
-                              }}
-                              className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-30"
-                              title="Move up"
-                            >
-                              <ArrowUp className="w-4 h-4" />
-                            </button>
-                            <button
-                              disabled={idx === sequenceItems.length - 1}
-                              onClick={() => {
-                                const newItems = [...sequenceItems];
-                                const temp = newItems[idx + 1];
-                                newItems[idx + 1] = newItems[idx];
-                                newItems[idx] = temp;
-                                setSequenceItems(newItems);
-                              }}
-                              className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-30"
-                              title="Move down"
-                            >
-                              <ArrowDown className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {!completed && (
+              {/* 4x3 Card Grid */}
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 sm:gap-3">
+                {cards.map((card) => {
+                  const isRevealed = card.isFlipped || card.isMatched;
+                  return (
                     <button
-                      onClick={() => {
-                        const allCorrect = sequenceItems.every(
-                          (it, idx) => it.correct_position === idx
-                        );
-                        handleFinish(allCorrect, activity.payload.explanation);
-                      }}
-                      className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 transition flex items-center justify-center space-x-2"
+                      key={card.uid}
+                      type="button"
+                      disabled={isRevealed || isProcessing || completed}
+                      onClick={() => handleCardClick(card)}
+                      className={`h-20 sm:h-24 rounded-xl border transition-all duration-300 flex flex-col items-center justify-center p-2 select-none relative card-3d-shadow ${
+                        card.isMatched
+                          ? 'border-emerald-500/60 bg-emerald-950/30 text-emerald-300 shadow-glow-emerald cursor-default'
+                          : isRevealed
+                          ? 'border-[#0EA5E9] bg-[#162032] text-white shadow-glow-blue scale-95'
+                          : 'border-[#232936] bg-[#12151B] hover:bg-[#1A1F2B] hover:border-sky-500/40 text-slate-500 hover:scale-[1.02]'
+                      }`}
                     >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Check Sequence</span>
+                      {isRevealed ? (
+                        <>
+                          <span className="text-2xl sm:text-3xl animate-fade-in">{card.symbol}</span>
+                          <span className="text-[10px] text-slate-300 font-semibold mt-1">
+                            {card.name}
+                          </span>
+                        </>
+                      ) : (
+                        <div className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-slate-500">
+                          <Sparkles className="w-3.5 h-3.5 text-sky-400/40" />
+                        </div>
+                      )}
                     </button>
-                  )}
-                </div>
-              )}
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-              {/* 3. MATCH PAIRS */}
-              {activity.activity_type === 'match_pairs' && activity.payload && (
-                <div className="space-y-4">
-                  <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-                    <p className="text-sm font-medium text-slate-200">
-                      {activity.payload.prompt}
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    {/* Left Column (Terms) */}
-                    <div className="space-y-2">
-                      <p className="text-xs font-semibold uppercase text-slate-400">Concept / Structure</p>
-                      {activity.payload.pairs?.map((p: any) => {
-                        const isMatched = !!matchedPairs[p.id];
-                        const isSelected = selectedLeft === p.id;
-                        return (
-                          <button
-                            key={p.id}
-                            disabled={completed || isMatched}
-                            onClick={() => setSelectedLeft(p.id)}
-                            className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm font-medium transition ${
-                              isMatched
-                                ? 'border-emerald-500/50 bg-emerald-950/20 text-emerald-300'
-                                : isSelected
-                                ? 'border-indigo-500 bg-indigo-950/40 text-white ring-2 ring-indigo-500/30'
-                                : 'border-slate-800 bg-slate-800/40 hover:bg-slate-800 text-slate-200'
-                            }`}
-                          >
-                            {p.left}
-                          </button>
-                        );
-                      })}
-                    </div>
+          {/* ACTIVE GAME 2: PULSE RHYTHM RECALL */}
+          {activeGame === 'pulse' && (
+            <div className="space-y-4 py-2">
+              <div className="flex items-center justify-between text-xs font-mono text-slate-400 px-1">
+                <span>Rhythm Stage: {pulseRound + 1} / 4</span>
+                <span className="text-[#38BDF8]">
+                  {pulsePlaying ? 'Watch Pulse...' : 'Your Turn! Tap Pads'}
+                </span>
+              </div>
 
-                    {/* Right Column (Definitions) */}
-                    <div className="space-y-2">
-                      <p className="text-xs font-semibold uppercase text-slate-400">Characteristic / Role</p>
-                      {shuffledRight.map((r: any) => {
-                        const matchedLeftId = Object.keys(matchedPairs).find((k) => matchedPairs[k] === r.id);
-                        const isMatched = !!matchedLeftId;
-                        return (
-                          <button
-                            key={r.id}
-                            disabled={completed || isMatched || !selectedLeft}
-                            onClick={() => {
-                              if (selectedLeft) {
-                                const newMatches = { ...matchedPairs, [selectedLeft]: r.id };
-                                setMatchedPairs(newMatches);
-                                setSelectedLeft(null);
+              <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto">
+                {[
+                  { id: 0, label: 'Cyan', color: 'from-cyan-500 to-sky-600', ring: 'ring-cyan-400' },
+                  { id: 1, label: 'Amber', color: 'from-amber-500 to-orange-600', ring: 'ring-amber-400' },
+                  { id: 2, label: 'Purple', color: 'from-purple-500 to-indigo-600', ring: 'ring-purple-400' },
+                  { id: 3, label: 'Emerald', color: 'from-emerald-500 to-teal-600', ring: 'ring-emerald-400' },
+                ].map((pad) => {
+                  const isGlowing = activePad === pad.id;
+                  return (
+                    <button
+                      key={pad.id}
+                      type="button"
+                      disabled={pulsePlaying || completed}
+                      onClick={() => handlePadClick(pad.id)}
+                      className={`h-28 rounded-2xl border transition-all duration-150 flex items-center justify-center font-bold text-sm select-none ${
+                        isGlowing
+                          ? `bg-gradient-to-tr ${pad.color} text-white shadow-2xl ring-4 ${pad.ring} scale-95`
+                          : 'border-[#232936] bg-[#12151B] text-slate-400 hover:bg-[#1A1F2B] hover:text-white'
+                      }`}
+                    >
+                      {pad.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
-                                if (Object.keys(newMatches).length === activity.payload.pairs.length) {
-                                  const allCorrect = Object.entries(newMatches).every(([k, v]) => k === v);
-                                  handleFinish(allCorrect, activity.payload.explanation);
-                                }
-                              }
-                            }}
-                            className={`w-full p-3 rounded-xl border text-left text-xs sm:text-sm font-medium transition ${
-                              isMatched
-                                ? 'border-emerald-500/50 bg-emerald-950/20 text-emerald-300'
-                                : selectedLeft
-                                ? 'border-indigo-500/40 bg-slate-800/60 hover:bg-indigo-950/40 text-slate-200 cursor-pointer'
-                                : 'border-slate-800 bg-slate-800/20 text-slate-400 cursor-not-allowed'
-                            }`}
-                          >
-                            {r.right}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* 4. IDENTIFY THE MISTAKE */}
-              {activity.activity_type === 'identify_mistake' && activity.payload && (
-                <div className="space-y-4">
-                  {activity.payload.snippet && (
-                    <pre className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-xs text-indigo-300 overflow-x-auto whitespace-pre leading-relaxed">
-                      {activity.payload.snippet}
-                    </pre>
-                  )}
-                  <div className="p-3.5 rounded-xl bg-slate-800/60 border border-slate-700/60">
-                    <p className="text-sm font-medium text-slate-200">
-                      {activity.payload.prompt}
-                    </p>
-                  </div>
-                  <div className="space-y-2">
-                    {activity.payload.options?.map((opt: any) => {
-                      const isSelected = selectedMistakeOption === opt.id;
-                      let btnStyle =
-                        'border-slate-800 bg-slate-800/40 hover:bg-slate-800 hover:border-indigo-500/40 text-slate-200';
-                      if (completed) {
-                        if (opt.is_correct) {
-                          btnStyle = 'border-emerald-500/80 bg-emerald-950/40 text-emerald-200 shadow-lg shadow-emerald-500/10';
-                        } else if (isSelected) {
-                          btnStyle = 'border-rose-500/80 bg-rose-950/40 text-rose-200';
-                        } else {
-                          btnStyle = 'opacity-40 border-slate-800 bg-slate-900 text-slate-400';
-                        }
-                      } else if (isSelected) {
-                        btnStyle = 'border-indigo-500 bg-indigo-950/40 text-white';
-                      }
-
-                      return (
-                        <button
-                          key={opt.id}
-                          disabled={completed}
-                          onClick={() => {
-                            setSelectedMistakeOption(opt.id);
-                            handleFinish(opt.is_correct, activity.payload.explanation);
-                          }}
-                          className={`w-full p-3.5 rounded-xl border text-left text-sm font-medium transition flex items-start justify-between ${btnStyle}`}
-                        >
-                          <span className="flex-1 pr-2">{opt.text}</span>
-                          {completed && opt.is_correct && (
-                            <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-                          )}
-                          {completed && isSelected && !opt.is_correct && (
-                            <XCircle className="w-5 h-5 text-rose-400 flex-shrink-0" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Completion Feedback Card */}
-              {completed && (
-                <div className="p-4 rounded-xl bg-slate-800/80 border border-slate-700 space-y-2 animate-fade-in">
-                  <div className="flex items-center space-x-2 text-sm font-bold text-white">
-                    {isSuccess ? (
-                      <>
-                        <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                        <span className="text-emerald-400">Great Focus! +30 XP</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-5 h-5 text-indigo-400" />
-                        <span className="text-indigo-300">Concept Review Completed +10 XP</span>
-                      </>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    {feedbackMessage || activity.encouragement}
-                  </p>
-                </div>
-              )}
-            </>
-          ) : null}
+          {/* Completion Celebration Feedback */}
+          {completed && (
+            <div className="p-4 rounded-xl bg-gradient-to-r from-emerald-950/40 via-[#12151B] to-cyan-950/40 border border-emerald-500/40 space-y-2 animate-fade-in card-3d-shadow">
+              <div className="flex items-center space-x-2 text-sm font-bold text-white">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                <span className="text-emerald-400">Mind Refreshed! +30 Focus XP</span>
+              </div>
+              <p className="text-xs text-slate-200 leading-relaxed font-sans">
+                You took a restorative mental break and recharged your working memory.
+                Returning to your lesson now with fresh visual perspective.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-slate-800 bg-slate-900/80 flex items-center justify-between">
+        <div className="px-6 py-4 border-t border-[#232936] bg-[#0A0C10] flex items-center justify-between">
           <span className="text-xs text-slate-400 font-medium">
-            {completed ? 'Ready to resume video' : 'Interactive attention reset'}
+            {completed ? 'Ready to return to lesson' : 'Non-academic cognitive pause'}
           </span>
           <button
             onClick={handleClose}
-            className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 transition flex items-center space-x-2"
+            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0EA5E9] to-[#0284C7] hover:opacity-90 text-white text-sm font-bold shadow-glow-blue transition flex items-center space-x-2"
           >
-            <span>{completed ? 'Continue Learning' : 'Skip to Lesson'}</span>
+            <span>{completed ? 'Continue Learning' : 'Return to Lesson'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

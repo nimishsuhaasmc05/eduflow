@@ -2,9 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getStoredToken, clearStoredToken } from '../services/api';
-import { 
-  Video, Plus, Copy, Check, Calendar, Clock, Users, Play, 
-  ArrowRight, Shield, Sparkles, BookOpen, AlertCircle, Link as LinkIcon
+import { StatePanel } from '../components/common/StatePanel';
+import { PageHeader } from '../components/common/PageHeader';
+import { Modal } from '../components/common/Modal';
+import {
+  BlurText,
+  MagnetButton,
+  SpotlightCard,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/common/ReactBitsPrimitives';
+import {
+  Video, Plus, Copy, Check, Clock, Users, Play,
+  ArrowRight, Sparkles, BookOpen, AlertCircle, Link as LinkIcon, Radio
 } from 'lucide-react';
 
 interface LiveClassItem {
@@ -18,6 +28,16 @@ interface LiveClassItem {
   join_url: string;
   scheduled_at: string;
   status: string;
+  mode?: 'webrtc' | 'zoom';
+  active_participants_count?: number;
+  zoom_available?: boolean;
+  zoom_join_url?: string | null;
+}
+
+interface LiveClassCapabilities {
+  default_mode: 'webrtc' | 'zoom';
+  webrtc: { available: boolean; label: string };
+  zoom: { configured: boolean; available: boolean; mode: string; reason: string };
 }
 
 export const LiveClassesPage: React.FC = () => {
@@ -26,6 +46,8 @@ export const LiveClassesPage: React.FC = () => {
 
   const [classes, setClasses] = useState<LiveClassItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [capabilities, setCapabilities] = useState<LiveClassCapabilities | null>(null);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   // Join Modal States
@@ -37,27 +59,53 @@ export const LiveClassesPage: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [selectedMode, setSelectedMode] = useState<'webrtc' | 'zoom'>('webrtc');
   const [createLoading, setCreateLoading] = useState(false);
   const [createdClassInfo, setCreatedClassInfo] = useState<LiveClassItem | null>(null);
 
   useEffect(() => {
     document.title = 'EduFlow | Live Classroom';
     fetchClasses();
+    fetchCapabilities();
   }, []);
 
-  const fetchClasses = async () => {
+  const fetchCapabilities = async () => {
     try {
       const token = getStoredToken();
       if (!token) return;
-      const res = await fetch('/api/v1/live-classes', {
+      const res = await fetch('/api/v1/live-classes/capabilities', {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
         const data = await res.json();
-        setClasses(data);
+        setCapabilities(data);
       }
     } catch (e) {
+      console.warn('Unable to fetch live class capabilities:', e);
+    }
+  };
+
+  const fetchClasses = async () => {
+    setLoading(true);
+    setFetchError(null);
+    try {
+      const token = getStoredToken();
+      if (!token) {
+        setFetchError('Please sign in to view live classroom sessions.');
+        return;
+      }
+      const res = await fetch('/api/v1/live-classes', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || `Failed to load live classes (Status ${res.status})`);
+      }
+      const data = await res.json();
+      setClasses(data);
+    } catch (e: any) {
       console.error('Error fetching live classes:', e);
+      setFetchError(e.message || 'Unable to load live classroom sessions.');
     } finally {
       setLoading(false);
     }
@@ -132,7 +180,8 @@ export const LiveClassesPage: React.FC = () => {
         body: JSON.stringify({
           title: trimmedTitle,
           description: description.trim(),
-          start_now: true
+          start_now: true,
+          mode: selectedMode,
         })
       });
 
@@ -167,345 +216,375 @@ export const LiveClassesPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8 pb-12">
-      {/* Header Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-slate-800 p-8 shadow-2xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Real-Time WebRTC + OpenCV Affective Telemetry</span>
-            </div>
-            <h1 className="text-3xl font-bold text-white tracking-tight">
-              Online Live Classrooms
-            </h1>
-            <p className="text-slate-400 max-w-2xl text-sm leading-relaxed">
-              Host interactive live sessions with real-time engagement analytics, Socratic AI assistance, Socratic micro-quizzes, and privacy-isolated affective state monitoring.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
+    <div className="space-y-8 max-w-7xl mx-auto pb-12 font-sans">
+      <PageHeader
+        palette="warm"
+        kicker="EDUFLOW LIVE • SYNCHRONOUS CLASSROOM ENGINE"
+        kickerIcon={<Sparkles className="w-3.5 h-3.5 text-[#E76F45] dark:text-[#E6A65D]" />}
+        title={<BlurText as="span" text="Online Live Classrooms" />}
+        subtitle="Host interactive live sessions with real-time engagement analytics, Socratic AI assistance, micro-quizzes, and privacy-first browser-local monitoring."
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => setShowJoinModal(true)}
-              className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-sm font-medium transition-all flex items-center gap-2 shadow-lg"
+              className="interactive-btn px-5 py-2.5 rounded-full bg-[#EFE3D0] dark:bg-[#242825] hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] text-[#1D2421] dark:text-[#F4EBDD] border border-[#D5C5AE] dark:border-[#3B423E] text-sm font-semibold transition-all flex items-center gap-2 shadow-sm"
             >
-              <LinkIcon className="w-4 h-4 text-cyan-400" />
+              <LinkIcon className="w-4 h-4 text-[#E76F45] dark:text-[#E6A65D]" />
               <span>Join with Link / Code</span>
             </button>
 
             {user?.role === 'teacher' && (
-              <button
-                onClick={() => {
-                  setCreatedClassInfo(null);
-                  setTitle('');
-                  setDescription('');
-                  setShowCreateModal(true);
-                }}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-550 text-white text-sm font-semibold transition-all flex items-center gap-2 shadow-lg shadow-cyan-500/20"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Start Online Class</span>
-              </button>
+              <MagnetButton>
+                <button
+                  onClick={() => {
+                    setCreatedClassInfo(null);
+                    setTitle('');
+                    setDescription('');
+                    setCreateError(null);
+                    setShowCreateModal(true);
+                  }}
+                  className="interactive-btn px-5 py-2.5 rounded-full bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white text-sm font-extrabold transition-all flex items-center gap-2 shadow-sm"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <span>Start Online Class</span>
+                </button>
+              </MagnetButton>
             )}
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Class List Section */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Video className="w-5 h-5 text-cyan-400" />
-            <span>Active & Upcoming Sessions</span>
+          <h2 className="font-display text-xl font-extrabold text-[#1D2421] dark:text-[#F4EBDD] flex items-center gap-2.5 tracking-tight">
+            <div className="p-1.5 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#2C312E] text-[#E76F45] dark:text-[#E6A65D]">
+              <Video className="w-5 h-5" />
+            </div>
+            <span>Active &amp; Upcoming Sessions</span>
           </h2>
+          {!loading && !fetchError && (
+            <span className="px-3 py-1 rounded-full bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#2C312E] text-[11px] font-mono font-bold text-[#253B35] dark:text-[#E6A65D]">
+              {classes.length} Session{classes.length === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
 
         {loading ? (
-          <div className="text-center py-12 text-slate-400 font-mono text-sm">
-            Loading live classroom sessions...
-          </div>
+          <StatePanel
+            variant="loading"
+            title="Loading live classroom sessions"
+            message="Fetching active and upcoming live classrooms..."
+          />
+        ) : fetchError ? (
+          <StatePanel
+            variant="error"
+            title="Unable to load live classes"
+            message={fetchError}
+            actionLabel="Retry"
+            onAction={fetchClasses}
+          />
         ) : classes.length === 0 ? (
-          <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-12 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-slate-800/80 flex items-center justify-center mx-auto text-slate-400">
-              <Video className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-base font-semibold text-slate-200">No active live classes</h3>
-              <p className="text-slate-400 text-sm">
-                Join a live class using a shareable link or code, or start a new live class as an instructor.
-              </p>
-            </div>
-          </div>
+          <StatePanel
+            variant="empty"
+            title="No active live classes"
+            message="Join a live class using a shareable link or code, or start a new live class as an instructor."
+            actionLabel="Join with Link / Code"
+            onAction={() => setShowJoinModal(true)}
+          />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <StaggerGrid className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
             {classes.map((cls) => (
-              <div
-                key={cls.id}
-                className="group relative rounded-xl bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 p-6 transition-all duration-200 flex flex-col justify-between space-y-6 shadow-lg"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                        cls.status === 'LIVE'
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 animate-pulse'
-                          : 'bg-slate-800 text-slate-400 border border-slate-700'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${cls.status === 'LIVE' ? 'bg-emerald-400' : 'bg-slate-500'}`} />
-                      {cls.status}
-                    </span>
-                    <span className="text-xs font-mono text-cyan-400 bg-cyan-950/60 border border-cyan-800/40 px-2 py-0.5 rounded">
-                      Code: {cls.class_code}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-100 group-hover:text-cyan-400 transition-colors line-clamp-1">
-                      {cls.title}
-                    </h3>
-                    <p className="text-xs text-slate-400 mt-1">Instructor: {cls.teacher_name}</p>
-                  </div>
-
-                  <div className="space-y-1 text-xs text-slate-400">
-                    {cls.course_title && (
-                      <div className="flex items-center gap-1.5">
-                        <BookOpen className="w-3.5 h-3.5 text-slate-500" />
-                        <span className="truncate">{cls.course_title}</span>
+              <StaggerItem key={cls.id}>
+                <SpotlightCard
+                  spotlightColor="rgba(231, 111, 69, 0.1)"
+                  className="group h-full rounded-2xl bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-[#D5C5AE] dark:border-[#2C312E] hover:border-[#E76F45]/60 dark:hover:border-[#E6A65D]/50 p-6 shadow-[0_6px_22px_-10px_rgba(37,59,53,0.12)] dark:shadow-none transition-colors duration-200"
+                >
+                  <div className="flex flex-col justify-between h-full space-y-6">
+                    <div className="space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono font-bold tracking-wide uppercase border ${
+                            cls.status === 'LIVE'
+                              ? 'bg-[#E76F45]/12 text-[#C84E26] dark:bg-rose-500/15 dark:text-rose-400 border-[#E76F45]/35 dark:border-rose-500/30'
+                              : 'bg-[#EFE3D0] dark:bg-[#242825] text-[#5C6660] dark:text-[#E5DCCD] border-[#D5C5AE] dark:border-[#3B423E]'
+                          }`}
+                        >
+                          <span
+                            className={`w-2 h-2 rounded-full ${
+                              cls.status === 'LIVE'
+                                ? 'bg-rose-500 animate-pulse motion-reduce:animate-none'
+                                : 'bg-[#D9A441]'
+                            }`}
+                          />
+                          {cls.status}
+                        </span>
+                        <span className="text-xs font-mono font-bold text-[#253B35] dark:text-[#E6A65D] bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#2C312E] px-2.5 py-0.5 rounded-md">
+                          Code: {cls.class_code}
+                        </span>
                       </div>
-                    )}
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{new Date(cls.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+
+                      <div>
+                        <h3 className="font-display text-lg font-extrabold text-[#1D2421] dark:text-[#F4EBDD] group-hover:text-[#E76F45] dark:group-hover:text-[#E6A65D] transition-colors line-clamp-1">
+                          {cls.title}
+                        </h3>
+                        <p className="text-xs font-medium text-[#5C6660] dark:text-[#A39B8E] mt-1">
+                          Instructor: <span className="text-[#1D2421] dark:text-[#E5DCCD] font-semibold">{cls.teacher_name}</span>
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 text-xs text-[#5C6660] dark:text-[#A39B8E] pt-1">
+                        {cls.course_title && (
+                          <div className="flex items-center gap-2">
+                            <BookOpen className="w-3.5 h-3.5 text-[#E76F45] dark:text-[#E6A65D] shrink-0" />
+                            <span className="truncate">{cls.course_title}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-mono">
+                            <Clock className="w-3.5 h-3.5 text-[#5C6660] dark:text-[#A39B8E] shrink-0" />
+                            <span>{new Date(cls.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="px-2 py-0.5 rounded-md bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#2C312E] text-[10px] font-mono font-bold uppercase text-[#253B35] dark:text-[#E5DCCD] inline-flex items-center gap-1">
+                              <Radio className="w-3 h-3 text-[#E76F45] dark:text-[#E6A65D]" />
+                              {cls.mode === 'zoom' ? 'Zoom' : 'WebRTC'}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono tabular-nums">
+                              <Users className="w-3.5 h-3.5" />
+                              {cls.active_participants_count ?? 0}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-[#E2D5C1] dark:border-[#2C312E] flex items-center justify-between gap-3">
+                      <button
+                        onClick={() => handleCopyLink(cls.join_token, cls.class_code)}
+                        className="interactive-btn px-3 py-1.5 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] border border-[#D5C5AE] dark:border-[#3B423E] text-[#1D2421] dark:text-[#F4EBDD] text-xs font-semibold transition-colors flex items-center gap-1.5"
+                        title="Copy Shareable Link"
+                      >
+                        {copiedToken === cls.class_code ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                            <span className="text-emerald-700 dark:text-emerald-400">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 text-[#E76F45] dark:text-[#E6A65D]" />
+                            <span>Copy Link</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        onClick={() => navigate(cls.status === 'LIVE' ? `/live/${cls.join_token}/room` : `/live/${cls.join_token}`)}
+                        className={`interactive-btn px-4 py-1.5 rounded-xl border text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm ${
+                          cls.status === 'LIVE'
+                            ? 'bg-rose-600 hover:bg-rose-700 text-white border-transparent'
+                            : 'bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white border-transparent'
+                        }`}
+                      >
+                        <span>{cls.status === 'LIVE' ? 'Join Live Room' : 'Enter Lobby'}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
-                  <button
-                    onClick={() => handleCopyLink(cls.join_token, cls.class_code)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition-colors flex items-center gap-1.5"
-                    title="Copy Shareable Link"
-                  >
-                    {copiedToken === cls.class_code ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-400">Copied</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-slate-400" />
-                        <span>Copy Link</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    onClick={() => navigate(cls.status === 'LIVE' ? `/live/${cls.join_token}/room` : `/live/${cls.join_token}`)}
-                    className={`px-4 py-1.5 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                      cls.status === 'LIVE'
-                        ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white border-transparent shadow-md'
-                        : 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border-cyan-500/30'
-                    }`}
-                  >
-                    <span>{cls.status === 'LIVE' ? '🔴 Join Live Room' : 'Enter Lobby'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
+                </SpotlightCard>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
         )}
       </div>
 
       {/* JOIN CLASS MODAL */}
-      {showJoinModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                <LinkIcon className="w-5 h-5 text-cyan-400" />
-                <span>Join Live Class</span>
-              </h3>
-              <button
-                onClick={() => setShowJoinModal(false)}
-                className="text-slate-400 hover:text-slate-200 text-sm font-semibold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleJoinSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  Paste Class Link or Enter Code
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. ML2026A or https://app/live/token"
-                  value={joinInput}
-                  onChange={(e) => setJoinInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              {joinError && (
-                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{joinError}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowJoinModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-xs font-semibold shadow-lg"
-                >
-                  Join Class
-                </button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showJoinModal}
+        onClose={() => setShowJoinModal(false)}
+        titleId="join-class-modal-title"
+        title="Join Live Class"
+        subtitle="Paste an invitation URL or enter a 6-character class code."
+        maxWidthClass="max-w-md"
+        closeLabel="Close join class modal"
+      >
+        <form onSubmit={handleJoinSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="join-class-input" className="text-xs font-bold text-[#5C6660] dark:text-[#E5DCCD] uppercase tracking-wider">
+              Paste Class Link or Enter Code
+            </label>
+            <input
+              id="join-class-input"
+              type="text"
+              placeholder="e.g. ML2026A or https://app/live/token"
+              value={joinInput}
+              onChange={(e) => setJoinInput(e.target.value)}
+              className="w-full bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#3B423E] rounded-xl px-4 py-3 text-[#1D2421] dark:text-[#F4EBDD] placeholder-[#5C6660] dark:placeholder-[#A39B8E] text-sm focus:outline-none focus:border-[#E76F45] transition-colors"
+            />
           </div>
-        </div>
-      )}
+
+          {joinError && (
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{joinError}</span>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowJoinModal(false)}
+              className="interactive-btn px-4 py-2.5 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] border border-[#D5C5AE] dark:border-[#3B423E] text-[#5C6660] dark:text-[#E5DCCD] text-xs font-bold transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="interactive-btn px-5 py-2.5 rounded-xl bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white text-xs font-bold shadow-sm"
+            >
+              Join Class
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* CREATE CLASS MODAL */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-6">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-                <Video className="w-5 h-5 text-cyan-400" />
-                <span>Start Online Class</span>
-              </h3>
-              <button
-                onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-slate-200 text-sm font-semibold"
-              >
-                ✕
-              </button>
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        titleId="create-class-modal-title"
+        title="Start Online Class"
+        subtitle="Launch a synchronous Native WebRTC classroom session."
+        maxWidthClass="max-w-lg"
+        closeLabel="Close start class modal"
+      >
+        {createdClassInfo ? (
+          <div className="space-y-6">
+            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-sm flex items-center gap-3">
+              <Check className="w-5 h-5 shrink-0" />
+              <div>
+                <p className="font-bold">Live Classroom Created!</p>
+                <p className="text-xs opacity-90">Class is now LIVE and accepting students.</p>
+              </div>
             </div>
 
-            {createdClassInfo ? (
-              <div className="space-y-6">
-                <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-sm flex items-center gap-3">
-                  <Check className="w-5 h-5 shrink-0" />
-                  <div>
-                    <p className="font-semibold">Live Classroom Created!</p>
-                    <p className="text-xs opacity-90">Class is now LIVE and accepting students.</p>
-                  </div>
-                </div>
-
-                <div className="p-4 bg-slate-950 rounded-xl border border-slate-800 space-y-3">
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-400">Class 6-Digit PIN:</span>
-                    <span className="font-mono text-cyan-400 font-extrabold text-base bg-cyan-950/80 px-2.5 py-0.5 rounded border border-cyan-800/40">
-                      {createdClassInfo.class_code}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-400">Shareable Direct Link:</span>
-                    <span className="font-mono text-xs text-slate-300 truncate max-w-[200px]">
-                      {`${window.location.origin}/live/${createdClassInfo.join_token}`}
-                    </span>
-                  </div>
-
-                  {/* QR Code Section */}
-                  <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-semibold text-slate-200">Mobile Student QR Access</p>
-                      <p className="text-[10px] text-slate-400">Scan with camera to join immediately</p>
-                    </div>
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(`${window.location.origin}/live/${createdClassInfo.join_token}`)}`}
-                      alt="Student Join QR Code"
-                      className="w-16 h-16 rounded border border-slate-700 bg-white p-1"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-between gap-3">
-                  <button
-                    onClick={() => handleCopyLink(createdClassInfo.join_token, createdClassInfo.class_code)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Copy className="w-4 h-4" />
-                    <span>{copiedToken ? 'Copied Link!' : 'Copy Invitation'}</span>
-                  </button>
-
-                  <button
-                    onClick={() => navigate(`/live/${createdClassInfo.join_token}/room`)}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-550 text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2 transition-all transform hover:scale-102"
-                  >
-                    <Play className="w-4 h-4 fill-white" />
-                    <span>🚀 Launch Live Classroom</span>
-                  </button>
-                </div>
+            <div className="p-4 bg-[#EFE3D0] dark:bg-[#242825] rounded-xl border border-[#D5C5AE] dark:border-[#2C312E] space-y-3">
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-[#5C6660] dark:text-[#A39B8E]">Class 6-Digit PIN:</span>
+                <span className="font-mono text-[#E76F45] dark:text-[#E6A65D] font-extrabold text-base bg-[#FAF6EE] dark:bg-[#1C1F1D] px-2.5 py-0.5 rounded border border-[#D5C5AE] dark:border-[#2C312E]">
+                  {createdClassInfo.class_code}
+                </span>
               </div>
-            ) : (
-              <form onSubmit={handleCreateSubmit} className="space-y-4">
-                {createError && (
-                  <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2 font-mono">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                    <span>{createError}</span>
-                  </div>
-                )}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                    Class Title *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Deep Learning & Affective Computing Lecture"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500"
-                  />
-                </div>
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-[#5C6660] dark:text-[#A39B8E]">Shareable Direct Link:</span>
+                <span className="font-mono text-xs text-[#1D2421] dark:text-[#F4EBDD] truncate max-w-[200px]">
+                  {`${window.location.origin}/live/${createdClassInfo.join_token}`}
+                </span>
+              </div>
 
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                    Optional Description
-                  </label>
-                  <textarea
-                    rows={3}
-                    placeholder="Provide overview of key concepts to be covered..."
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 resize-none"
-                  />
+              {/* QR Code Section */}
+              <div className="pt-2 border-t border-[#D5C5AE] dark:border-[#2C312E] flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold text-[#1D2421] dark:text-[#F4EBDD]">Mobile Student QR Access</p>
+                  <p className="text-[10px] text-[#5C6660] dark:text-[#A39B8E]">Scan with camera to join immediately</p>
                 </div>
+                <img
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(`${window.location.origin}/live/${createdClassInfo.join_token}`)}`}
+                  alt="Student Join QR Code"
+                  className="w-16 h-16 rounded border border-[#D5C5AE] dark:border-[#2C312E] bg-white p-1"
+                />
+              </div>
+            </div>
 
-                <div className="flex items-center justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateModal(false)}
-                    className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={createLoading}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-xs font-semibold shadow-lg flex items-center gap-2"
-                  >
-                    {createLoading ? 'Starting...' : 'Start Now'}
-                  </button>
-                </div>
-              </form>
-            )}
+            <div className="flex justify-between gap-3">
+              <button
+                onClick={() => handleCopyLink(createdClassInfo.join_token, createdClassInfo.class_code)}
+                className="interactive-btn flex-1 py-2.5 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] border border-[#D5C5AE] dark:border-[#3B423E] text-[#1D2421] dark:text-[#F4EBDD] text-xs font-bold transition-colors flex items-center justify-center gap-2"
+              >
+                <Copy className="w-4 h-4 text-[#E76F45] dark:text-[#E6A65D]" />
+                <span>{copiedToken ? 'Copied Link!' : 'Copy Invitation'}</span>
+              </button>
+
+              <button
+                onClick={() => navigate(`/live/${createdClassInfo.join_token}/room`)}
+                className="interactive-btn flex-1 py-2.5 rounded-xl bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white text-xs font-bold shadow-sm flex items-center justify-center gap-2 transition-all"
+              >
+                <Play className="w-4 h-4 fill-white" />
+                <span>Launch Live Classroom</span>
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        ) : (
+          <form onSubmit={handleCreateSubmit} className="space-y-4">
+            {createError && (
+              <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2 font-mono">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+                <span>{createError}</span>
+              </div>
+            )}
+            <div className="space-y-2">
+              <label htmlFor="create-class-title" className="text-xs font-bold text-[#5C6660] dark:text-[#E5DCCD] uppercase tracking-wider">
+                Class Title *
+              </label>
+              <input
+                id="create-class-title"
+                type="text"
+                required
+                placeholder="e.g. Deep Learning & Affective Computing Lecture"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#3B423E] rounded-xl px-4 py-3 text-[#1D2421] dark:text-[#F4EBDD] placeholder-[#5C6660] dark:placeholder-[#A39B8E] text-sm focus:outline-none focus:border-[#E76F45] transition-colors"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-bold text-[#5C6660] dark:text-[#E5DCCD] uppercase tracking-wider">
+                Classroom Delivery Mode
+              </span>
+              <div className="p-3.5 rounded-xl border bg-[#EFE3D0] dark:bg-[#242825] border-[#E76F45] text-[#1D2421] dark:text-[#F4EBDD] text-left flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold">Native WebRTC</div>
+                  <div className="text-[11px] text-[#5C6660] dark:text-[#A39B8E]">Built-in live video &amp; telemetry</div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#253B35] dark:bg-[#E76F45] text-white text-[10px] font-mono font-bold uppercase">
+                  Active
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label htmlFor="create-class-desc" className="text-xs font-bold text-[#5C6660] dark:text-[#E5DCCD] uppercase tracking-wider">
+                Optional Description
+              </label>
+              <textarea
+                id="create-class-desc"
+                rows={3}
+                placeholder="Provide overview of key concepts to be covered..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#3B423E] rounded-xl px-4 py-3 text-[#1D2421] dark:text-[#F4EBDD] placeholder-[#5C6660] dark:placeholder-[#A39B8E] text-sm focus:outline-none focus:border-[#E76F45] resize-none transition-colors"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="interactive-btn px-4 py-2 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] hover:bg-[#E2D5C1] dark:hover:bg-[#2C312E] border border-[#D5C5AE] dark:border-[#3B423E] text-[#5C6660] dark:text-[#E5DCCD] text-xs font-bold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={createLoading}
+                className="interactive-btn px-5 py-2.5 rounded-xl bg-[#253B35] hover:bg-[#1D2F2A] dark:bg-[#E76F45] dark:hover:bg-[#D45E34] text-white text-xs font-bold shadow-sm flex items-center gap-2 disabled:opacity-60"
+              >
+                {createLoading ? 'Starting...' : 'Start Now'}
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 };

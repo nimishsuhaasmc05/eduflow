@@ -1,16 +1,20 @@
+import json
 import logging
-from datetime import datetime
+import os
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, text
 
 from app.core.database import get_db
 from app.core.rbac import allow_admin
 from app.api.deps import get_current_user
 from app.models.user import User
-from app.models.course import Course, Enrollment
+from app.models.course import Course, Module, Enrollment
+from app.models.quiz import Quiz
 from app.models.live_class import LiveClass, LiveClassParticipant
 from app.models.analytics import AuditLog
 
@@ -56,7 +60,7 @@ def get_admin_dashboard_metrics(
     deactivated_users = db.query(User).filter(User.is_active == False).count()
 
     total_courses = db.query(Course).count()
-    active_courses = db.query(Course).count()
+    active_courses = db.query(Course).filter(Course.status == "published").count()
     premium_courses = db.query(Course).filter(Course.is_premium == True).count()
 
     total_live_classes = db.query(LiveClass).count()
@@ -273,6 +277,7 @@ def list_students(
 @router.get("/courses")
 def list_all_courses(
     search: Optional[str] = None,
+    status: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
@@ -280,16 +285,42 @@ def list_all_courses(
     if search:
         s_term = f"%{search.strip()}%"
         query = query.filter((Course.title.ilike(s_term)) | (Course.description.ilike(s_term)))
+    if status:
+        query = query.filter(Course.status == status.strip().lower())
 
     courses = query.order_by(Course.id.desc()).all()
+    course_ids = [c.id for c in courses]
+    module_counts: Dict[int, int] = {}
+    final_assessment_ids = set()
+    if course_ids:
+        module_counts = {
+            row[0]: int(row[1])
+            for row in db.query(Module.course_id, func.count(Module.id))
+            .filter(Module.course_id.in_(course_ids))
+            .group_by(Module.course_id)
+            .all()
+        }
+        final_assessment_ids = {
+            row[0]
+            for row in db.query(Quiz.course_id)
+            .filter(Quiz.course_id.in_(course_ids), Quiz.is_final_assessment == True)
+            .all()
+        }
+
     res = []
     for c in courses:
         instructor = db.query(User).filter(User.id == c.teacher_id).first()
         enrollments = db.query(Enrollment).filter(Enrollment.course_id == c.id).count()
+        mod_count = module_counts.get(c.id, 0)
         res.append({
             "id": c.id,
             "title": c.title,
             "description": c.description,
+            "status": c.status or "published",
+            "is_premium": bool(c.is_premium),
+            "module_count": mod_count,
+            "has_final_assessment": c.id in final_assessment_ids,
+            "is_complete": mod_count > 0,
             "instructor_id": c.teacher_id,
             "instructor_name": instructor.full_name if instructor else "Instructor",
             "instructor_email": instructor.email if instructor else "",
@@ -297,6 +328,78 @@ def list_all_courses(
             "created_at": c.created_at.isoformat() if c.created_at else None
         })
     return res
+
+@router.post("/courses/{course_id}/status")
+def update_course_status(
+    course_id: int,
+    req: CourseStatusUpdateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    new_status = (req.status or "").strip().lower()
+    if new_status not in {"published", "draft", "archived"}:
+        raise HTTPException(status_code=400, detail="Status must be 'published', 'draft', or 'archived'")
+    if new_status == "published":
+        mod_count = db.query(Module).filter(Module.course_id == course.id).count()
+        if mod_count == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot publish an empty course with 0 modules. Add at least one lesson module first."
+            )
+
+    old_status = course.status or "published"
+    course.status = new_status
+    db.commit()
+    db.refresh(course)
+
+    log_admin_action(
+        db,
+        current_user,
+        "COURSE_STATUS_CHANGE",
+        f"Changed course {course.id} ({course.title}) status from {old_status} to {new_status}"
+    )
+    return {"id": course.id, "title": course.title, "status": course.status}
+
+@router.get("/courses/{course_id}/enrollments")
+def get_course_enrollments_admin(
+    course_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    course = db.query(Course).filter(Course.id == course_id).first()
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    enrollments = (
+        db.query(Enrollment)
+        .filter(Enrollment.course_id == course_id)
+        .order_by(Enrollment.last_accessed_at.desc())
+        .all()
+    )
+    res = []
+    for e in enrollments:
+        student = db.query(User).filter(User.id == e.student_id).first()
+        res.append({
+            "enrollment_id": e.id,
+            "student_id": e.student_id,
+            "full_name": student.full_name if student else f"Student #{e.student_id}",
+            "email": student.email if student else "",
+            "progress_percentage": round(float(e.progress_percentage or 0.0), 1),
+            "is_completed": bool(e.is_completed),
+            "final_assessment_passed": bool(e.final_assessment_passed),
+            "last_accessed_at": e.last_accessed_at.isoformat() if e.last_accessed_at else None,
+        })
+    return {
+        "course_id": course.id,
+        "course_title": course.title,
+        "status": course.status or "published",
+        "total_enrollments": len(res),
+        "enrollments": res,
+    }
 
 # 6. Live Classes Admin Management
 @router.get("/live-classes")
@@ -347,57 +450,285 @@ def list_admin_live_classes(
 
 # 7. System Monitoring
 @router.get("/system")
-@router.get("/system-metrics")
 def get_system_monitoring(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    db_online = False
+    try:
+        db.execute(text("SELECT 1"))
+        db_online = True
+    except Exception:
+        db_online = False
+
+    ws_rooms = 0
+    try:
+        from app.api.v1.live_classes import manager as ws_manager
+        ws_rooms = len(getattr(ws_manager, "active_connections", {}))
+    except Exception:
+        ws_rooms = 0
+
+    ai_status = "UNKNOWN"
+    ai_configured: Optional[bool] = None
+    ai_total_keys: Optional[int] = None
+    ai_active_keys: Optional[int] = None
+    try:
+        from app.core.gemini_key_manager import GeminiKeyManager
+
+        key_summary = GeminiKeyManager.status_summary()
+        if not isinstance(key_summary, list):
+            raise TypeError("GeminiKeyManager.status_summary() did not return a list")
+
+        ai_total_keys = len(key_summary)
+        ai_configured = ai_total_keys > 0
+        ai_active_keys = sum(
+            1
+            for item in key_summary
+            if isinstance(item, dict)
+            and (
+                item.get("status") == "ACTIVE"
+                or (
+                    item.get("status") in ("RATE_LIMITED", "EXHAUSTED")
+                    and float(item.get("available_in", 1.0)) <= 0.0
+                )
+            )
+        )
+        ai_status = "ONLINE" if ai_active_keys > 0 else "UNAVAILABLE"
+    except Exception as exc:
+        logger.warning(
+            "Admin system check failed to query GeminiKeyManager: %s",
+            type(exc).__name__,
+        )
+        ai_status = "UNKNOWN"
+        ai_configured = None
+        ai_total_keys = None
+        ai_active_keys = None
+
     return {
-        "status": "HEALTHY",
+        "status": "HEALTHY" if db_online else "DEGRADED",
         "timestamp": datetime.utcnow().isoformat(),
         "services": {
-            "database": {"status": "ONLINE", "provider": "PostgreSQL"},
-            "redis": {"status": "ONLINE", "provider": "Redis Cache / PubSub"},
-            "websocket": {"status": "ONLINE", "active_signaling_rooms": 1},
-            "ai_tutor": {"status": "ONLINE", "provider": "Gemini & GPT-4 Fallback"}
+            "database": {"status": "ONLINE" if db_online else "OFFLINE", "provider": "PostgreSQL"},
+            "redis": {"status": "OPTIONAL_PUBSUB", "provider": "Redis / In-Process"},
+            "websocket": {"status": "ONLINE", "active_signaling_rooms": ws_rooms},
+            "ai_tutor": {
+                "status": ai_status,
+                "configured": ai_configured,
+                "active_keys": ai_active_keys,
+                "total_keys": ai_total_keys,
+                "provider": "Gemini & Deterministic Fallback",
+            },
         },
         "active_classes_count": db.query(LiveClass).filter(LiveClass.status == "LIVE").count(),
         "connected_participants": db.query(LiveClassParticipant).filter(LiveClassParticipant.connection_status == "CONNECTED").count(),
         "total_registered_users": db.query(User).count()
     }
 
-# 8. Audit Logs
-@router.get("/audit-logs")
-def get_audit_logs(
+@router.get("/system-metrics")
+def get_system_metrics_summary(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    logs = db.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(100).all()
+    from app.models.affective import AffectiveTelemetry
+    from app.models.explainer import VideoExplainerInteraction
+    db_ok = True
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return {
+        "total_users": db.query(User).count(),
+        "active_sessions": db.query(LiveClassParticipant).filter(LiveClassParticipant.connection_status == "CONNECTED").count(),
+        "telemetry_events_processed": db.query(AffectiveTelemetry).count(),
+        "ai_tokens_consumed": db.query(VideoExplainerInteraction).count(),
+        "system_health": "Healthy (PostgreSQL Online)" if db_ok else "Degraded (DB Error)",
+    }
+
+# 8. Audit Logs
+@router.get("/audit-logs")
+def get_audit_logs(
+    search: Optional[str] = None,
+    action: Optional[str] = None,
+    limit: int = Query(100, ge=1, le=500),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    query = db.query(AuditLog)
+    if action and action.strip():
+        query = query.filter(AuditLog.action == action.strip())
+    if search and search.strip():
+        s_term = f"%{search.strip()}%"
+        query = query.filter((AuditLog.action.ilike(s_term)) | (AuditLog.details.ilike(s_term)))
+
+    logs = query.order_by(AuditLog.created_at.desc()).limit(limit).all()
     res = []
     for l in logs:
         u = db.query(User).filter(User.id == l.user_id).first() if l.user_id else None
         res.append({
             "id": l.id,
             "user_id": l.user_id,
-            "user_email": u.email if u else (l.user_email or "System"),
+            "user_email": u.email if u else (getattr(l, "user_email", None) or "System"),
             "action": l.action,
             "details": l.details,
-            "ip_address": l.ip_address,
+            "ip_address": getattr(l, "ip_address", None),
             "created_at": l.created_at.isoformat() if l.created_at else None
         })
     return res
 
 # 9. System Settings
+_ADMIN_SETTINGS_PATH = Path(__file__).resolve().parents[3] / "data" / "admin_settings.json"
+_DEFAULT_ADMIN_SETTINGS: Dict[str, Any] = {
+    "platform_name": "Edu-Flow SaaS Platform",
+    "maintenance_mode": False,
+    "ai_provider": "Gemini / GPT-4 Failover",
+    "default_user_role": "student",
+    "max_live_class_participants": 200,
+    "security_policy": "JWT Bearer Authentication + RBAC",
+}
+
+
+def _load_admin_settings() -> Dict[str, Any]:
+    data = dict(_DEFAULT_ADMIN_SETTINGS)
+    try:
+        if _ADMIN_SETTINGS_PATH.exists():
+            stored = json.loads(_ADMIN_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(stored, dict):
+                data.update({k: v for k, v in stored.items() if k in _DEFAULT_ADMIN_SETTINGS})
+    except Exception as exc:
+        logger.warning("Failed to read admin settings file: %s", exc)
+    return data
+
+
+def _save_admin_settings(data: Dict[str, Any]) -> Dict[str, Any]:
+    _ADMIN_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    merged = dict(_DEFAULT_ADMIN_SETTINGS)
+    merged.update({k: v for k, v in data.items() if k in _DEFAULT_ADMIN_SETTINGS})
+    _ADMIN_SETTINGS_PATH.write_text(json.dumps(merged, indent=2), encoding="utf-8")
+    return merged
+
+
+class AdminSettingsUpdate(BaseModel):
+    platform_name: Optional[str] = None
+    maintenance_mode: Optional[bool] = None
+    default_user_role: Optional[str] = None
+    max_live_class_participants: Optional[int] = None
+
+
 @router.get("/settings")
 def get_admin_settings(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    return _load_admin_settings()
+
+
+@router.put("/settings")
+def update_admin_settings(
+    payload: AdminSettingsUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    current = _load_admin_settings()
+    if payload.platform_name is not None:
+        name = payload.platform_name.strip()
+        if not name or len(name) > 120:
+            raise HTTPException(status_code=422, detail="platform_name must be between 1 and 120 characters")
+        current["platform_name"] = name
+    if payload.default_user_role is not None:
+        role_val = payload.default_user_role.strip().lower()
+        if role_val not in {"student", "teacher"}:
+            raise HTTPException(status_code=422, detail="default_user_role must be 'student' or 'teacher'")
+        current["default_user_role"] = role_val
+    if payload.maintenance_mode is not None:
+        current["maintenance_mode"] = bool(payload.maintenance_mode)
+    if payload.max_live_class_participants is not None:
+        if payload.max_live_class_participants < 2 or payload.max_live_class_participants > 1000:
+            raise HTTPException(status_code=422, detail="max_live_class_participants must be between 2 and 1000")
+        current["max_live_class_participants"] = int(payload.max_live_class_participants)
+
+    saved = _save_admin_settings(current)
+    log_admin_action(db, current_user, "UPDATE_PLATFORM_SETTINGS", f"Updated platform settings: {saved['platform_name']}")
+    return saved
+
+# =========================================================================
+# 10. Phase 4: Platform-Level Analytics
+# =========================================================================
+@router.get("/platform-analytics")
+def get_platform_analytics(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Phase 4 Administrator Platform Analytics:
+    - User distribution (students, teachers, admins).
+    - Enrollment and course completion statistics across the platform.
+    - Course performance comparison (highest completion, lowest completion, active learners).
+    - Platform-wide activity volume (quizzes completed, AI explainer interactions, AI videos).
+    - Privacy-safe: No personal biometric or individual student concept mastery is exposed.
+    """
+    from app.models.quiz import QuizAttempt
+    from app.models.explainer import VideoExplainerInteraction
+    from app.models.ai_video import AIGeneratedVideo
+    from app.models.learning_signals import LearningSignalEvent
+
+    total_users = db.query(User).count()
+    total_students = db.query(User).filter(User.role == "student").count()
+    total_teachers = db.query(User).filter(User.role.in_(["teacher", "instructor", "educator"])).count()
+    total_admins = db.query(User).filter(User.role == "admin").count()
+
+    total_courses = db.query(Course).count()
+    total_enrollments = db.query(Enrollment).count()
+
+    # Course Performance Comparisons
+    courses = db.query(Course).all()
+    course_comparisons = []
+    for c in courses:
+        c_enrollments = db.query(Enrollment).filter(Enrollment.course_id == c.id).all()
+        c_enrolled = len(c_enrollments)
+        c_avg_comp = round(sum(e.progress_percentage for e in c_enrollments) / c_enrolled, 1) if c_enrolled > 0 else 0.0
+        c_completed_students = sum(1 for e in c_enrollments if e.progress_percentage >= 100.0)
+
+        course_comparisons.append({
+            "course_id": c.id,
+            "title": c.title,
+            "teacher_id": c.teacher_id,
+            "total_enrolled": c_enrolled,
+            "avg_completion_rate": c_avg_comp,
+            "completed_students": c_completed_students,
+            "is_premium": getattr(c, "is_premium", False)
+        })
+
+    # Sort courses by enrollment volume
+    course_comparisons.sort(key=lambda x: x["total_enrolled"], reverse=True)
+
+    # Activity Metrics
+    total_quizzes_taken = db.query(QuizAttempt).count()
+    total_explainer_inquiries = db.query(VideoExplainerInteraction).count()
+    total_ai_videos_created = db.query(AIGeneratedVideo).count()
+    total_learning_signals = db.query(LearningSignalEvent).count()
+
+    # Global Completion Rate
+    all_enrollments = db.query(Enrollment).all()
+    global_completion_rate = round(sum(e.progress_percentage for e in all_enrollments) / len(all_enrollments), 1) if all_enrollments else 0.0
+
     return {
-        "platform_name": "Edu-Flow SaaS Platform",
-        "maintenance_mode": False,
-        "ai_provider": "Gemini / GPT-4 Failover",
-        "default_user_role": "student",
-        "max_live_class_participants": 200,
-        "security_policy": "JWT Bearer Authentication + RBAC"
+        "user_distribution": {
+            "total_users": total_users,
+            "students": total_students,
+            "teachers": total_teachers,
+            "admins": total_admins,
+            "active_percentage": round((db.query(User).filter(User.is_active == True).count() / total_users * 100), 1) if total_users > 0 else 0.0
+        },
+        "course_metrics": {
+            "total_courses": total_courses,
+            "total_enrollments": total_enrollments,
+            "global_completion_rate": global_completion_rate,
+            "course_comparisons": course_comparisons
+        },
+        "platform_activity": {
+            "total_quizzes_completed": total_quizzes_taken,
+            "total_explainer_interactions": total_explainer_inquiries,
+            "total_ai_videos_created": total_ai_videos_created,
+            "total_learning_signals_recorded": total_learning_signals
+        }
     }

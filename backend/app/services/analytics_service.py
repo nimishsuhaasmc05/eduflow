@@ -81,17 +81,30 @@ class AnalyticsService:
         )
 
     @staticmethod
-    def get_course_student_roster(db: Session, course_id: int) -> List[Dict[str, Any]]:
-        enrollments = db.query(Enrollment).filter(Enrollment.course_id == course_id).all()
-        result = []
+    def get_students_for_courses(db: Session, course_ids: List[int]) -> List[Dict[str, Any]]:
+        """Return deduplicated student roster and affective metrics for the given course IDs."""
+        if not course_ids:
+            return []
+
+        enrollments = db.query(Enrollment).filter(Enrollment.course_id.in_(course_ids)).all()
+        if not enrollments:
+            return []
+
+        deduped_by_student: Dict[int, Enrollment] = {}
         for e in enrollments:
+            existing = deduped_by_student.get(e.student_id)
+            if existing is None or (e.progress_percentage or 0.0) >= (existing.progress_percentage or 0.0):
+                deduped_by_student[e.student_id] = e
+
+        result = []
+        for e in deduped_by_student.values():
             student = db.query(User).filter(User.id == e.student_id).first()
             if not student:
                 continue
-            
+
             telemetry = db.query(AffectiveTelemetry).filter(
                 AffectiveTelemetry.student_id == student.id,
-                AffectiveTelemetry.course_id == course_id
+                AffectiveTelemetry.course_id.in_(course_ids)
             ).all()
 
             if telemetry:
@@ -99,38 +112,30 @@ class AnalyticsService:
                 conf = round(sum(t.confusion for t in telemetry) / len(telemetry) * 100, 1)
                 interventions = sum(1 for t in telemetry if t.intervention_triggered and t.intervention_triggered != "NONE")
                 status = "Optimal" if conf < 30 else "Confusion Alert" if conf >= 65 else "Engaged"
+                att_str = f"{att}%"
+                conf_str = f"{conf}%"
             else:
-                att = round((student.avg_attention_score or 0.85) * 100, 1)
-                conf = 12.0
+                att_str = "—"
+                conf_str = "—"
                 interventions = 0
-                status = "Engaged"
+                status = "No Telemetry"
 
             result.append({
                 "id": student.id,
                 "name": student.full_name,
                 "email": student.email,
-                "attention": f"{att}%",
-                "confusion": f"{conf}%",
+                "attention": att_str,
+                "confusion": conf_str,
                 "progress_percentage": round(e.progress_percentage, 1),
                 "status": status,
                 "interventions": interventions
             })
 
-        # Fallback if no enrollments found for initial course
-        if not result:
-            students = db.query(User).filter(User.role == "student").all()
-            for st in students:
-                result.append({
-                    "id": st.id,
-                    "name": st.full_name,
-                    "email": st.email,
-                    "attention": f"{round((st.avg_attention_score or 0.85)*100)}%",
-                    "confusion": "15%",
-                    "progress_percentage": 0.0,
-                    "status": "Engaged",
-                    "interventions": 0
-                })
         return result
+
+    @staticmethod
+    def get_course_student_roster(db: Session, course_id: int) -> List[Dict[str, Any]]:
+        return AnalyticsService.get_students_for_courses(db, [course_id])
 
     @staticmethod
     def get_system_metrics(db: Session) -> SystemMetricsResponse:

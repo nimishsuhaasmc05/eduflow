@@ -10,7 +10,8 @@ Handles:
   5. Updating LearnerProfile (ADAPT phase)
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Optional
 from sqlalchemy.orm import Session
 from app.models.affective import AffectiveTelemetry
 from app.schemas.affective import AffectiveFramePayload, ClosedLoopInterventionResponse
@@ -37,7 +38,7 @@ class AffectiveClosedLoopEngine:
 
         # Use the learner state from frontend classifier if provided, otherwise derive from metrics
         learner_state = (payload.learner_state or "FOCUSED").upper()
-        if learner_state not in ("FOCUSED", "NEEDS_SUPPORT", "DISTRACTED", "INACTIVE"):
+        if learner_state not in ("FOCUSED", "ENGAGED", "LOW_ENGAGEMENT", "NEEDS_SUPPORT", "DISTRACTED", "INACTIVE"):
             # Fallback: derive from old-style thresholds
             if payload.confusion >= settings.CONFUSION_THRESHOLD or payload.distraction >= settings.DISTRACTION_THRESHOLD:
                 learner_state = "DISTRACTED"
@@ -104,7 +105,8 @@ class AffectiveClosedLoopEngine:
         post_confusion: float,
         post_state: str,
         post_engagement: float = 0.0,
-        quiz_score: float = None
+        quiz_score: float = None,
+        student_id: Optional[int] = None,
     ) -> dict:
         """
         MEASURE phase: Record what happened AFTER an intervention.
@@ -118,6 +120,7 @@ class AffectiveClosedLoopEngine:
             post_confusion=post_confusion,
             post_engagement=post_engagement,
             quiz_score=quiz_score,
+            student_id=student_id,
         )
 
         return {
@@ -168,7 +171,7 @@ class AffectiveClosedLoopEngine:
             if stats["success_rate"] is not None:
                 profile.intervention_effectiveness = stats["success_rate"] / 100.0
 
-            profile.updated_at = datetime.utcnow()
+            profile.updated_at = datetime.now(timezone.utc)
             db.commit()
 
         except Exception as e:

@@ -1,0 +1,47 @@
+{
+  "model_name": "PretrainedAffectNetClassifier",
+  "backbone": "tf_efficientnet_b0.ns_jft_in1k",
+  "weights_file": "enet_b0_8_va_mtl.pt",
+  "weights_path": "ml/models/weights/enet_b0_8_va_mtl.pt",
+  "weights_size_bytes": 16428267,
+  "weights_source": "AffectNet multi-task learning (HSEmotion/EmotiEffLib)",
+  "training_data_type": "REAL",
+  "dataset_source": "AffectNet_empirical_MTL",
+  "input_resolution": [224, 224, 3],
+  "input_normalization": {
+    "mean": [0.485, 0.456, 0.406],
+    "std": [0.229, 0.224, 0.225]
+  },
+  "outputs": {
+    "num_emotions": 8,
+    "emotions": [
+      "Anger",
+      "Contempt",
+      "Disgust",
+      "Fear",
+      "Happy",
+      "Neutral",
+      "Sad",
+      "Surprise"
+    ],
+    "continuous_dimensions": [
+      "Valence",
+      "Arousal"
+    ]
+  },
+  "mapped_learner_states": [
+    "FOCUSED",
+    "ENGAGED",
+    "CONFUSED",
+    "BORED",
+    "DISTRACTED",
+    "COGNITIVE_OVERLOAD"
+  ],
+  "complementary_model": {
+    "name": "PretrainedHFFaceEmotionClassifier",
+    "architecture": "Vision Transformer (ViT)",
+    "huggingface_id": "dima806/facial_emotions_image_detection",
+    "outputs": 7
+  },
+  "model_version": "2.0.0-AffectNet-MTL"
+}

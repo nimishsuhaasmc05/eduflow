@@ -1,19 +1,18 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
     container_name: eduflow_postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: eduflow
-      POSTGRES_USER: eduflow_user
-      POSTGRES_PASSWORD: eduflow_secure_password_2026
+      POSTGRES_DB: ${POSTGRES_DB:-eduflow}
+      POSTGRES_USER: ${POSTGRES_USER:-eduflow_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U eduflow_user -d eduflow"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eduflow_user} -d ${POSTGRES_DB:-eduflow}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -21,6 +20,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: eduflow_redis
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
@@ -34,17 +34,30 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: eduflow_backend
-    command: sh -c "python -m alembic upgrade head && python -m uvicorn main:app --host 0.0.0.0 --port 8000"
+    restart: unless-stopped
+    command: sh -c "python -m alembic upgrade head && python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1"
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql+psycopg://eduflow_user:eduflow_secure_password_2026@postgres:5432/eduflow
-      - REDIS_URL=redis://redis:6379/0
-      - SECRET_KEY=eduflow-production-super-secret-jwt-key-2026
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - WEB_CONCURRENCY=1
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-eduflow_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-eduflow}}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - SECRET_KEY=${SECRET_KEY:?Set a strong SECRET_KEY in .env}
       - AI_PROVIDER=${AI_PROVIDER:-gemini}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_API_KEY_1=${GEMINI_API_KEY_1:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost}
+    volumes:
+      - media_data:/app/media
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -56,17 +69,28 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     container_name: eduflow_celery
+    restart: unless-stopped
     command: celery -A app.workers.celery_worker.celery_app worker --loglevel=info
     environment:
-      - DATABASE_URL=postgresql+psycopg://eduflow_user:eduflow_secure_password_2026@postgres:5432/eduflow
-      - REDIS_URL=redis://redis:6379/0
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - WEB_CONCURRENCY=1
+      - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg://${POSTGRES_USER:-eduflow_user}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-eduflow}}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - SECRET_KEY=${SECRET_KEY:?Set a strong SECRET_KEY in .env}
       - AI_PROVIDER=${AI_PROVIDER:-gemini}
-      - GEMINI_API_KEY=${GEMINI_API_KEY}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_API_KEY_1=${GEMINI_API_KEY_1:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    volumes:
+      - media_data:/app/media
     depends_on:
-      - backend
-      - redis
+      backend:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
     build:
@@ -75,10 +99,13 @@ services:
       args:
         - VITE_API_URL=/api/v1
     container_name: eduflow_frontend
+    restart: unless-stopped
     ports:
       - "80:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:
+  media_data:

@@ -1,0 +1,6 @@
+condition,acc,bacc_mean,bacc_std,mf1_mean,mf1_std
+full_features,0.6776,0.6316,0.013,0.5463,0.0475
+zero_effnet_mp_only,0.7079,0.5333,0.0204,0.4806,0.0492
+zero_mp_effnet_only,0.7822,0.6025,0.0436,0.5685,0.063
+subsampled_50pct_2.5hz,0.6727,0.6316,0.015,0.5443,0.0509
+subsampled_20pct_1.0hz,0.6816,0.6212,0.0127,0.5447,0.0505

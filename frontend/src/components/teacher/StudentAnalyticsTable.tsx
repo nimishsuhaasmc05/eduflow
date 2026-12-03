@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { analyticsApi } from '../../services/api';
-import { Users, Search, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Users, RefreshCw } from 'lucide-react';
+import { SpotlightCard } from '../common/ReactBitsPrimitives';
 
-export interface StudentRosterItem {
+interface StudentRosterItem {
   id: number;
   name: string;
   email: string;
@@ -13,160 +14,143 @@ export interface StudentRosterItem {
   interventions: number;
 }
 
-const DEFAULT_COHORT_STUDENTS: StudentRosterItem[] = [
-  { id: 101, name: 'Alex Rivera', email: 'alex.rivera@eduflow.ai', attention: '92.4%', confusion: '8.5%', progress_percentage: 88, status: 'Optimal', interventions: 1 },
-  { id: 102, name: 'Jordan Chen', email: 'jordan.chen@eduflow.ai', attention: '86.0%', confusion: '14.2%', progress_percentage: 72, status: 'Engaged', interventions: 2 },
-  { id: 103, name: 'Marcus Taylor', email: 'marcus.t@eduflow.ai', attention: '64.5%', confusion: '68.0%', progress_percentage: 45, status: 'Confusion Alert', interventions: 4 },
-  { id: 104, name: 'Elena Rostova', email: 'elena.r@eduflow.ai', attention: '94.8%', confusion: '6.0%', progress_percentage: 95, status: 'Optimal', interventions: 0 },
-  { id: 105, name: 'Devon Vance', email: 'devon.vance@eduflow.ai', attention: '78.2%', confusion: '22.0%', progress_percentage: 60, status: 'Engaged', interventions: 2 },
-  { id: 106, name: 'Priya Sharma', email: 'priya.sharma@eduflow.ai', attention: '88.5%', confusion: '11.0%', progress_percentage: 78, status: 'Optimal', interventions: 1 },
-  { id: 107, name: 'Liam O’Connor', email: 'liam.oc@eduflow.ai', attention: '52.0%', confusion: '74.5%', progress_percentage: 38, status: 'Needs Support', interventions: 5 },
-  { id: 108, name: 'Sophia Kim', email: 'sophia.kim@eduflow.ai', attention: '91.2%', confusion: '9.0%', progress_percentage: 84, status: 'Optimal', interventions: 1 },
-];
-
 interface StudentAnalyticsTableProps {
-  courseId?: number;
-  className?: string;
+  courseId?: number | null;
+  onSelectStudent?: (studentId: number, studentName: string) => void;
 }
 
-export const StudentAnalyticsTable: React.FC<StudentAnalyticsTableProps> = ({ courseId = 1, className = '' }) => {
+export const StudentAnalyticsTable: React.FC<StudentAnalyticsTableProps> = ({ courseId, onSelectStudent }) => {
   const [students, setStudents] = useState<StudentRosterItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [searchTerm, setSearchTerm] = useState<string>('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!courseId) {
+      setStudents([]);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
     setLoading(true);
     analyticsApi.getCourseStudents(courseId)
       .then((data) => {
-        if (data && Array.isArray(data) && data.length > 0) {
-          setStudents(data);
-        } else {
-          setStudents(DEFAULT_COHORT_STUDENTS);
-        }
+        if (!cancelled) setStudents(Array.isArray(data) ? data : []);
       })
       .catch((err) => {
-        console.warn('Using default student cohort analytics:', err);
-        setStudents(DEFAULT_COHORT_STUDENTS);
+        if (!cancelled) {
+          setStudents([]);
+          console.warn('Failed to load students:', err);
+        }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [courseId]);
 
-  const filtered = students.filter(st => {
-    const matchesSearch = st.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          st.email.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'All' || st.status.toLowerCase() === statusFilter.toLowerCase();
-    return matchesSearch && matchesStatus;
-  });
-
   return (
-    <div className={`bg-white dark:bg-[#11171D] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-sm ${className}`}>
-      {/* Table Header Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800/80 pb-4">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center space-x-2">
-            <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-            <span>Enrolled Learner Telemetry Roster</span>
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono mt-0.5">
-            Real-time MediaPipe facial landmarks, attention levels, and closed-loop interventions
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          {/* Search Box */}
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-            <input
-              type="text"
-              placeholder="Filter by student..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-slate-50 dark:bg-[#080B0F] border border-slate-200 dark:border-slate-800 rounded-xl pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500 font-sans w-44"
-            />
+    <SpotlightCard
+      spotlightColor="rgba(231, 111, 69, 0.08)"
+      className="bg-[#FAF6EE] dark:bg-[#1C1F1D] rounded-3xl p-6 md:p-8 border border-[#D5C5AE] dark:border-[#2C312E] space-y-5 shadow-[0_6px_24px_-10px_rgba(37,59,53,0.12)] dark:shadow-none font-sans"
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-xl bg-[#EFE3D0] dark:bg-[#242825] border border-[#E2D5C1] dark:border-[#2C312E] text-[#253B35] dark:text-[#E6A65D] shrink-0">
+            <Users className="w-4 h-4" />
           </div>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-[#080B0F] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-300 font-mono font-bold focus:outline-none"
-          >
-            <option value="All">All Statuses</option>
-            <option value="Optimal">Optimal</option>
-            <option value="Engaged">Engaged</option>
-            <option value="Confusion Alert">Confusion Alert</option>
-            <option value="Needs Support">Needs Support</option>
-          </select>
+          <div>
+            <h3 className="text-sm font-display font-extrabold text-[#1D2421] dark:text-[#F4EBDD] tracking-tight">
+              Enrolled Learner Telemetry Roster
+            </h3>
+            <p className="text-[11px] text-[#5C6660] dark:text-[#A39B8E]">
+              {onSelectStudent ? 'Select a learner row to inspect adaptive profile & telemetry' : 'Course-wide learner engagement and progress snapshot'}
+            </p>
+          </div>
         </div>
+        <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-[#EFE3D0] dark:bg-[#242825] border border-[#D5C5AE] dark:border-[#2C312E] text-[11px] text-[#253B35] dark:text-[#E6A65D] font-mono font-bold">
+          {students.length} Active Learners Monitored
+        </span>
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-cyan-600 dark:text-cyan-400 font-mono flex items-center justify-center space-x-2">
-          <RefreshCw className="w-4 h-4 animate-spin" />
+        <div className="p-8 rounded-2xl border border-[#E2D5C1] dark:border-[#2C312E] bg-[#EFE3D0]/40 dark:bg-[#242825]/40 text-center text-xs text-[#E76F45] dark:text-[#E6A65D] font-mono font-bold flex items-center justify-center gap-2">
+          <RefreshCw className="w-4 h-4 animate-spin motion-reduce:animate-none" />
           <span>Fetching database learner telemetry...</span>
         </div>
-      ) : filtered.length === 0 ? (
-        <div className="p-8 text-center text-xs text-slate-400 font-mono">
-          No students match your filter.
+      ) : students.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-dashed border-[#D5C5AE] dark:border-[#2C312E] bg-[#EFE3D0]/30 dark:bg-[#181B19]/60 text-center space-y-1.5">
+          <p className="text-xs font-bold text-[#1D2421] dark:text-[#F4EBDD]">No enrolled learner telemetry recorded yet.</p>
+          <p className="text-[11px] font-mono text-[#5C6660] dark:text-[#A39B8E]">
+            Waiting for students to enroll or share opt-in affective telemetry.
+          </p>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs font-sans">
+        <div className="overflow-x-auto rounded-2xl border border-[#E2D5C1] dark:border-[#2C312E] bg-white/70 dark:bg-[#181B19]/60">
+          <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 dark:text-slate-500 uppercase font-mono font-bold text-[10px]">
-                <th className="py-3 px-4">Student Name</th>
-                <th className="py-3 px-4">Avg Attention</th>
-                <th className="py-3 px-4">Avg Confusion</th>
-                <th className="py-3 px-4">Curriculum Progress</th>
-                <th className="py-3 px-4">Affective Status</th>
-                <th className="py-3 px-4">Closed-Loop Adapts</th>
+              <tr className="bg-[#EFE3D0]/80 dark:bg-[#242825] border-b border-[#E2D5C1] dark:border-[#2C312E] text-[#5C6660] dark:text-[#A39B8E] uppercase font-mono font-bold text-[10px] tracking-wider">
+                <th className="py-3.5 px-4">Student Name</th>
+                <th className="py-3.5 px-4">Avg Attention</th>
+                <th className="py-3.5 px-4">Avg Confusion</th>
+                <th className="py-3.5 px-4">Progress</th>
+                <th className="py-3.5 px-4">Affective Status</th>
+                <th className="py-3.5 px-4 text-right">Interventions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-sans">
-              {filtered.map((st) => (
-                <tr key={st.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                  <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-200">
-                    <div className="font-bold">{st.name}</div>
-                    <div className="text-[11px] text-slate-400 font-normal font-mono">{st.email}</div>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-cyan-600 dark:text-cyan-400">
-                    {st.attention}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono font-bold text-amber-600 dark:text-amber-400">
-                    {st.confusion}
-                  </td>
-                  <td className="py-3.5 px-4 font-mono">
-                    <div className="flex items-center space-x-2">
-                      <div className="w-16 bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className="bg-emerald-500 h-full rounded-full"
-                          style={{ width: `${st.progress_percentage}%` }}
-                        />
+            <tbody className="divide-y divide-[#E2D5C1] dark:divide-[#2C312E]/80">
+              {students.map((st, idx) => {
+                const progress = Math.max(0, Math.min(100, Number(st.progress_percentage ?? 0)));
+                return (
+                  <tr
+                    key={`student-row-${st.id}-${idx}`}
+                    onClick={() => onSelectStudent?.(st.id, st.name)}
+                    className={`hover:bg-[#EFE3D0]/50 dark:hover:bg-[#242825]/70 transition-colors ${onSelectStudent ? 'cursor-pointer' : ''}`}
+                  >
+                    <td className="py-3.5 px-4 font-semibold text-[#1D2421] dark:text-[#F4EBDD]">
+                      <div className="font-bold">{st.name}</div>
+                      <div className="text-[10px] text-[#5C6660] dark:text-[#A39B8E] font-mono font-normal">{st.email}</div>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono tabular-nums text-[#253B35] dark:text-[#E6A65D] font-bold">
+                      {st.attention || '—'}
+                    </td>
+                    <td className="py-3.5 px-4 font-mono tabular-nums text-[#9A6B16] dark:text-[#D9A441] font-bold">
+                      {st.confusion || '—'}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-2 min-w-[96px]">
+                        <div className="flex-1 h-1.5 rounded-full bg-[#EFE3D0] dark:bg-[#242825] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#253B35] dark:bg-[#E76F45] transition-all"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                        <span className="font-mono tabular-nums text-[11px] text-[#1D2421] dark:text-[#F4EBDD] font-bold w-9 text-right">
+                          {progress}%
+                        </span>
                       </div>
-                      <span className="font-bold text-slate-700 dark:text-slate-300">{st.progress_percentage}%</span>
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold border ${
-                      st.status === 'Confusion Alert'
-                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                        : st.status === 'Needs Support'
-                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30'
-                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
-                    }`}>
-                      {st.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-slate-600 dark:text-slate-300 font-medium">
-                    {st.interventions} {st.interventions === 1 ? 'Intervention' : 'Interventions'}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                        st.status === 'Confusion Alert'
+                          ? 'bg-[#D9A441]/15 text-[#9A6B16] dark:text-[#E6A65D] border-[#D9A441]/35'
+                          : st.status === 'Needs Support'
+                          ? 'bg-[#E76F45]/12 text-[#C84E26] dark:text-[#F0835A] border-[#E76F45]/35'
+                          : 'bg-[#253B35]/10 text-[#253B35] dark:bg-emerald-500/15 dark:text-emerald-400 border-[#253B35]/20 dark:border-emerald-500/30'
+                      }`}>
+                        {st.status}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right font-mono tabular-nums text-[#5C6660] dark:text-[#E5DCCD]">
+                      {st.interventions} Adapts
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-    </div>
+    </SpotlightCard>
   );
 };

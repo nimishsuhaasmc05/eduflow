@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ef-bg" x1="6" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#253B35" />
+      <stop offset="100%" stop-color="#1D2421" />
+    </linearGradient>
+    <linearGradient id="ef-core" x1="18" y1="16" x2="46" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0835A" />
+      <stop offset="55%" stop-color="#E76F45" />
+      <stop offset="100%" stop-color="#D45B32" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#ef-bg)" />
+  <rect x="5" y="5" width="54" height="54" rx="15" stroke="#D9A441" stroke-opacity="0.45" stroke-width="2" />
+  <ellipse cx="32" cy="32" rx="19" ry="9" transform="rotate(-28 32 32)" stroke="#D9A441" stroke-opacity="0.8" stroke-width="2" />
+  <ellipse cx="32" cy="32" rx="19" ry="9" transform="rotate(28 32 32)" stroke="#F4EBDD" stroke-opacity="0.55" stroke-width="1.75" />
+  <path d="M32 16L44 24V40L32 48L20 40V24L32 16Z" fill="url(#ef-core)" fill-opacity="0.96" />
+  <path d="M32 16V48M20 24L44 40M44 24L20 40" stroke="#F4EBDD" stroke-opacity="0.5" stroke-width="1.75" stroke-linecap="round" />
+  <circle cx="32" cy="32" r="4.5" fill="#F4EBDD" />
+  <circle cx="48" cy="21" r="3" fill="#D9A441" stroke="#253B35" stroke-width="1.5" />
+</svg>

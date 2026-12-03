@@ -77,12 +77,29 @@ class AIProvider(abc.ABC):
 
 class GeminiProvider(AIProvider):
     def __init__(self):
-        from google import genai
-        api_key = settings.GEMINI_API_KEY
-        if api_key and len(api_key.strip()) >= 10 and not api_key.startswith("dummy"):
-            self.client = genai.Client(api_key=api_key.strip())
-        else:
+        try:
+            from app.core.gemini_key_manager import GeminiKeyManager
+            self.client = GeminiKeyManager.get_client()
+        except Exception as e:
+            logger.debug(f"GeminiKeyManager error in GeminiProvider: {e}")
             self.client = None
+
+        if not self.client:
+            from app.core.gemini_key_manager import GeminiKeyManager, build_genai_client
+            if not (GeminiKeyManager._initialized and GeminiKeyManager._keys):
+                api_key = settings.GEMINI_API_KEY
+                if api_key and len(api_key.strip()) >= 10 and not api_key.startswith("dummy"):
+                    try:
+                        self.client = build_genai_client(api_key.strip())
+                    except Exception:
+                        self.client = None
+                else:
+                    self.client = None
+
+    @staticmethod
+    def _get_models_to_try() -> List[str]:
+        candidates = [settings.GEMINI_MODEL, "gemini-2.0-flash", "gemini-2.5-flash"]
+        return list(dict.fromkeys(c.strip() for c in candidates if c and str(c).strip()))
 
     def generate_answer(
         self,
@@ -95,8 +112,7 @@ class GeminiProvider(AIProvider):
 
         try:
             from google.genai import types
-            candidates = [settings.GEMINI_MODEL]
-            models_to_try = list(dict.fromkeys(c for c in candidates if c))
+            models_to_try = self._get_models_to_try()
             
             schema_prompt = (
                 f"{prompt}\n\n"
@@ -153,6 +169,7 @@ class GeminiProvider(AIProvider):
 
         try:
             from google.genai import types
+            models_to_try = self._get_models_to_try()
             analysis_prompt = f"""
             Perform structured educational analysis of this video lesson.
             TITLE: {title}
@@ -173,20 +190,100 @@ class GeminiProvider(AIProvider):
             - "timestamps": dict of timestamp: concept
             """
 
-            chat = self.client.chats.create(
-                model=settings.GEMINI_MODEL,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.1
-                )
-            )
-            res = chat.send_message(analysis_prompt)
-            if res and res.text:
-                return safe_json_loads(res.text)
+            for model_name in models_to_try:
+                try:
+                    chat = self.client.chats.create(
+                        model=model_name,
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            temperature=0.1
+                        )
+                    )
+                    res = chat.send_message(analysis_prompt)
+                    if res and res.text:
+                        return safe_json_loads(res.text)
+                except Exception as model_err:
+                    logger.warning("Gemini analyze_video model %s failed: %s", model_name, type(model_err).__name__)
         except Exception as e:
-            logger.warning(f"Gemini analyze_video exception: {e}")
+            logger.warning("Gemini analyze_video exception: %s", type(e).__name__)
 
         return self._fallback_video_analysis(title)
+
+    @staticmethod
+    def _validate_live_quiz(
+        parsed: Any,
+        topic: str,
+        num_questions: int,
+        context: Optional[str] = None,
+        video_knowledge: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Validate schema completeness and lesson-topic grounding for live LLM quiz JSON."""
+        if not isinstance(parsed, dict) or not isinstance(parsed.get("questions"), list):
+            return None
+
+        valid_qs: List[Dict[str, Any]] = []
+        for raw in parsed["questions"]:
+            if not isinstance(raw, dict):
+                continue
+            q_text = str(raw.get("question") or raw.get("text") or "").strip()
+            opts = raw.get("options")
+            if not q_text or not isinstance(opts, list):
+                continue
+            clean_opts = [str(o).strip() for o in opts if str(o).strip()]
+            if len(clean_opts) < 2 or len(set(clean_opts)) < 2:
+                continue
+            raw_c = raw.get("correct_index", raw.get("correct_answer", raw.get("correct", 0)))
+            if isinstance(raw_c, bool):
+                continue
+            try:
+                c_idx = int(raw_c)
+            except (TypeError, ValueError):
+                continue
+            if c_idx < 0 or c_idx >= len(clean_opts):
+                continue
+            expl = str(raw.get("explanation") or "").strip()
+            if not expl:
+                continue
+            normalized = dict(raw)
+            normalized["question"] = q_text
+            normalized["options"] = clean_opts
+            normalized["correct_index"] = c_idx
+            normalized["explanation"] = expl
+            valid_qs.append(normalized)
+
+        if len(valid_qs) < max(1, min(num_questions, 3)):
+            logger.warning(
+                "GeminiProvider: rejected quiz with %d valid questions (expected at least %d; raw=%d).",
+                len(valid_qs), max(1, min(num_questions, 3)), len(parsed["questions"])
+            )
+            return None
+
+        # Grounding verification: combined quiz text must overlap meaningful keywords from topic/context/knowledge
+        stop = {"with", "from", "that", "this", "what", "which", "when", "where", "how", "about", "into", "over", "under", "lesson", "module", "course", "study"}
+        ref_parts = [topic or "", context or ""]
+        if isinstance(video_knowledge, dict):
+            ref_parts.append(str(video_knowledge.get("summary") or ""))
+            ref_parts.extend(str(c) for c in (video_knowledge.get("concepts") or []))
+            ref_parts.extend(str(p) for p in (video_knowledge.get("important_points") or []))
+        ref_tokens = {
+            w.lower()
+            for w in re.findall(r"[A-Za-z0-9]{4,}", " ".join(ref_parts))
+            if w.lower() not in stop
+        }
+        if ref_tokens:
+            quiz_text = " ".join(
+                f"{q['question']} {' '.join(q['options'])} {q['explanation']}"
+                for q in valid_qs
+            ).lower()
+            if not any(tok in quiz_text for tok in ref_tokens):
+                logger.warning("GeminiProvider: rejected ungrounded live quiz for topic '%s'.", topic)
+                return None
+
+        return {
+            "title": str(parsed.get("title") or f"Adaptive Knowledge Check: {topic}"),
+            "questions": valid_qs,
+            "generation_source": "gemini_live",
+        }
 
     def generate_quiz(
         self,
@@ -196,68 +293,111 @@ class GeminiProvider(AIProvider):
         context: Optional[str] = None,
         video_knowledge: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        if not self.client:
-            return self._fallback_quiz(topic, target_affect, num_questions, video_knowledge)
+        from app.core.gemini_key_manager import GeminiKeyManager, MAX_RETRIES
+
+        grounding_text = f"\nLesson Context / Transcript:\n{context}\n" if context else ""
+        vk_text = ""
+        if video_knowledge:
+            summary = video_knowledge.get("summary", "")
+            concepts = ", ".join(video_knowledge.get("concepts", []))
+            vk_text = f"\nVideo Summary: {summary}\nKey Concepts: {concepts}\n"
+
+        prompt = f"""
+        Generate an adaptive multiple-choice micro-quiz with EXACTLY {num_questions} targeted questions for a student studying: '{topic}'.
+        Target affective state: {target_affect}.
+        {grounding_text}{vk_text}
+
+        Strictly ground all {num_questions} questions in the provided lesson/video content. Do not invent unrelated topics.
+        The "questions" JSON array MUST contain EXACTLY {num_questions} question objects.
+        Every question MUST have 4 distinct options, a valid 0-based integer correct_index (0, 1, 2, or 3), and a concise explanation.
+        Use image_required: true ONLY when a visual diagram (such as tree structure, linked list, or algorithmic flow) is genuinely essential to answer the question. Otherwise set image_required: false.
+
+        Return JSON matching this exact structure:
+        {{
+            "title": "Adaptive Knowledge Check: {topic}",
+            "questions": [
+                {{
+                    "id": 1,
+                    "topic": "{topic}",
+                    "question": "Question text here?",
+                    "options": ["Option A", "Option B", "Option C", "Option D"],
+                    "correct_index": 0,
+                    "explanation": "Why this is correct grounded in lesson facts.",
+                    "engaging_element": {{
+                        "type": "fun_fact",
+                        "title": "Did You Know?",
+                        "content": "A crisp, engaging real-world application grounded in this lesson."
+                    }},
+                    "image_required": false,
+                    "image_optional": false,
+                    "image_reference": null,
+                    "timestamp_reference": "02:30",
+                    "timestamp_seconds": 150
+                }}
+            ]
+        }}
+        """
 
         try:
             from google.genai import types
-            grounding_text = f"\nLesson Context / Transcript:\n{context}\n" if context else ""
-            vk_text = ""
-            if video_knowledge:
-                summary = video_knowledge.get("summary", "")
-                concepts = ", ".join(video_knowledge.get("concepts", []))
-                vk_text = f"\nVideo Summary: {summary}\nKey Concepts: {concepts}\n"
-
-            prompt = f"""
-            Generate an adaptive multiple-choice micro-quiz ({num_questions} targeted questions) for a student studying: '{topic}'.
-            Target affective state: {target_affect}.
-            {grounding_text}{vk_text}
-
-            Strictly ground questions in the provided lesson/video content.
-            Use image_required: true ONLY when a visual diagram (such as tree structure, linked list, or algorithmic flow) is genuinely essential to answer the question. Otherwise set image_required: false.
-
-            Return JSON matching this exact structure:
-            {{
-                "title": "Adaptive Knowledge Check: {topic}",
-                "questions": [
-                    {{
-                        "id": 1,
-                        "topic": "Core Concept",
-                        "question": "Question text here?",
-                        "options": ["Option A", "Option B", "Option C", "Option D"],
-                        "correct_index": 0,
-                        "explanation": "Why this is correct grounded in lesson facts.",
-                        "image_required": false,
-                        "image_optional": false,
-                        "image_reference": null,
-                        "timestamp_reference": "02:30",
-                        "timestamp_seconds": 150
-                    }}
-                ]
-            }}
-            """
-            candidates = [settings.GEMINI_MODEL]
-            models_to_try = list(dict.fromkeys(c for c in candidates if c))
-            for model_name in models_to_try:
-                try:
-                    chat = self.client.chats.create(
-                        model=model_name,
-                        config=types.GenerateContentConfig(
-                            response_mime_type="application/json",
-                            temperature=0.2
+            models_to_try = self._get_models_to_try()
+            for _attempt in range(MAX_RETRIES):
+                client, key_id = GeminiKeyManager.get_client_with_retry(max_retries=1)
+                if not client:
+                    if _attempt == 0 and self.client is not None and not (GeminiKeyManager._initialized and GeminiKeyManager._keys):
+                        client = self.client
+                        key_id = None
+                    else:
+                        break
+                last_model_err = None
+                key_reported = False
+                for model_name in models_to_try:
+                    try:
+                        chat = client.chats.create(
+                            model=model_name,
+                            config=types.GenerateContentConfig(
+                                response_mime_type="application/json",
+                                temperature=0.2
+                            )
                         )
-                    )
-                    res = chat.send_message(prompt)
-                    if res and res.text:
-                        parsed = safe_json_loads(res.text)
-                        if isinstance(parsed, dict) and "questions" in parsed and len(parsed["questions"]) > 0:
-                            return parsed
-                except Exception as model_err:
-                    logger.warning(f"Gemini quiz generation with model {model_name} failed: {model_err}")
+                        res = chat.send_message(prompt)
+                        if res and res.text:
+                            parsed = safe_json_loads(res.text)
+                            validated = self._validate_live_quiz(
+                                parsed, topic=topic, num_questions=num_questions,
+                                context=context, video_knowledge=video_knowledge
+                            )
+                            if validated:
+                                logger.info(
+                                    "GeminiProvider: live Gemini quiz validated (model=%s, count=%d).",
+                                    model_name, len(validated["questions"])
+                                )
+                                return validated
+                            logger.warning(
+                                "GeminiProvider: malformed or ungrounded quiz from model=%s; falling back safely.",
+                                model_name
+                            )
+                    except Exception as model_err:
+                        last_model_err = model_err
+                        err_lower = str(model_err).lower()
+                        logger.warning("Gemini quiz generation with model %s failed: %s", model_name, type(model_err).__name__)
+                        if any(tok in err_lower for tok in ("429", "quota", "rate", "resource_exhausted", "401", "api_key_invalid", "api key not valid")):
+                            if key_id:
+                                GeminiKeyManager.report_error(key_id, model_err)
+                                key_reported = True
+                            break
+                        continue
+                if key_id and not key_reported and last_model_err is not None:
+                    GeminiKeyManager.report_error(key_id, last_model_err)
+                if key_id is None:
+                    break
         except Exception as e:
             logger.warning(f"Gemini generate_quiz exception: {e}")
 
-        return self._fallback_quiz(topic, target_affect, num_questions, video_knowledge)
+        logger.warning("GeminiProvider: using deterministic grounded fallback quiz for topic '%s'.", topic)
+        fallback = self._fallback_quiz(topic, target_affect, num_questions, video_knowledge)
+        fallback["generation_source"] = "grounded_fallback"
+        return fallback
 
     def generate_socratic_question(
         self,
@@ -269,33 +409,63 @@ class GeminiProvider(AIProvider):
 
     def _fallback_answer(self, prompt: str, topic: str) -> Dict[str, Any]:
         question_clean = ""
+        module_title = topic
+        rag_snippets = []
+        current_section = None
+
         for line in str(prompt).split("\n"):
-            if "STUDENT QUESTION:" in line or "QUESTION:" in line:
-                question_clean = line.split(":", 1)[-1].strip()
-                break
+            line_str = line.strip()
+            if "STUDENT QUESTION:" in line_str:
+                question_clean = line_str.split(":", 1)[-1].strip()
+            elif "CURRENT COURSE / MODULE:" in line_str or "CURRENT LESSON:" in line_str:
+                module_title = line_str.split(":", 1)[-1].strip()
+            elif "RETRIEVED COURSE CONTENT" in line_str or "RETRIEVED LESSON CONTENT" in line_str:
+                current_section = "RAG"
+            elif "COURSE KNOWLEDGE SUMMARY:" in line_str or "LESSON SUMMARY:" in line_str:
+                current_section = "SUMMARY"
+            elif "PEDAGOGICAL MODE:" in line_str or "RECENT CONVERSATION" in line_str or "CURRENT PLAYBACK" in line_str or "INSTRUCTION:" in line_str:
+                current_section = None
+            elif current_section == "RAG" and line_str and not ("No relevant" in line_str or "No specific" in line_str):
+                rag_snippets.append(line_str)
+
         if not question_clean:
             question_clean = f"Key concepts of {topic}"
 
-        ans_body = (
-            f"Here is the step-by-step educational breakdown regarding '{question_clean}' in **{topic}**:\n\n"
-            f"1. **Core Concept**: In {topic}, we define clear computational rules where input data is methodically transformed into the desired result.\n"
-            f"2. **Step-by-Step Logic**: First, analyze the preconditions and constraints. Next, apply the algorithmic steps iteratively or recursively, ensuring boundary conditions are handled.\n"
-            f"3. **Efficiency Consideration**: Always consider time complexity (growth rate of operations) and auxiliary space complexity in memory.\n"
-            f"4. **Practical Example**: For instance, when executing operations in {topic}, choosing the right structure ensures optimal execution time."
-        )
+        # Build grounded explanation using actual retrieved snippets if available
+        if rag_snippets:
+            clean_snip = " ".join(rag_snippets[:2])
+            if len(clean_snip) > 300:
+                clean_snip = clean_snip[:300] + "..."
+            ans_body = (
+                f"In **{module_title}**, regarding '{question_clean}':\n\n"
+                f"**Lesson Material Reference:**\n"
+                f"> {clean_snip}\n\n"
+                f"**Core Explanation:**\n"
+                f"When working with **{topic}**, this concept directly addresses how procedures handle input constraints and transformation steps. "
+                f"Understanding this behavior ensures algorithmic correctness and optimal execution.\n\n"
+                f"**Application:**\n"
+                f"Ensure you verify edge cases (such as empty inputs, single elements, or boundary values) when applying this in your code."
+            )
+        else:
+            ans_body = (
+                f"I could not find specific coverage for '{question_clean}' in the materials or video transcript for **{module_title}**. "
+                f"This lesson is focused on **{topic}**.\n\n"
+                f"**General Insight:**\n"
+                f"If this concept relates to another part of the curriculum, feel free to switch to that lesson or ask how it connects to **{topic}**."
+            )
 
         return {
             "answer": ans_body,
-            "hint": f"Think about how the data is structured and which property allows you to simplify the operations in {topic}.",
-            "socratic_question": f"In {topic}, what condition must be satisfied before this operation can execute safely?",
-            "simplified_explanation": f"In {topic}, steps must be executed in a logical sequence to produce the correct output efficiently.",
-            "analogies": [f"Think of {topic} as a recipe where each step must be followed in exact order with the right ingredients."],
+            "hint": f"Consider the invariants and constraints specific to {topic}.",
+            "socratic_question": f"In {topic}, what step would you verify first when encountering '{question_clean}'?",
+            "simplified_explanation": f"Understanding '{question_clean}' allows you to reason about {topic} with predictable behavior.",
+            "analogies": [f"Think of {topic} as a structured workflow where each operation depends on the integrity of the previous step."],
             "suggested_followups": [
-                f"How does {topic} perform with large inputs?",
-                f"Can you give a code example for {topic}?",
-                "Can you give me a practice problem on this?"
+                f"How does {topic} perform under edge cases?",
+                f"Can you provide a concrete code snippet demonstrating this?",
+                f"How does this relate to other modules in this course?"
             ],
-            "sources": [f"Course Materials: {topic}"]
+            "sources": [f"Module: {module_title}", f"Topic: {topic}"]
         }
 
     def _fallback_video_analysis(self, title: str) -> Dict[str, Any]:
@@ -621,7 +791,85 @@ class GeminiProvider(AIProvider):
                     "explanation": "Decision-tree lower bound proofs establish that any comparison sort requires at least log2(n!) = Omega(n log n) comparisons."
                 }
             ]
-        else: # Searching / Binary Search / Trees
+        elif "hash" in topic_lower:
+            questions = [
+                {
+                    "id": "q_hash_1",
+                    "question": "Why do hash table collisions occur when mapping keys to bucket indices?",
+                    "options": [
+                        "Two distinct keys can map to the same array bucket index under a finite hash table size",
+                        "Hash functions always output identical indices for all string keys",
+                        "Hash tables store every key in strictly sorted order",
+                        "Bucket arrays automatically shrink after each lookup"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "By the pigeonhole principle, mapping a large key universe into fixed buckets creates collisions when distinct keys share an index."
+                },
+                {
+                    "id": "q_hash_2",
+                    "question": "How does separate chaining resolve hash collisions?",
+                    "options": [
+                        "Each bucket maintains a collection (e.g., linked list) of entries that hash to that bucket index",
+                        "It probes linearly until finding the next empty bucket in the main array",
+                        "It sorts the entire hash table after every insertion",
+                        "It deletes the older key whenever a collision occurs"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "Separate chaining stores colliding key-value pairs in a per-bucket chain."
+                },
+                {
+                    "id": "q_hash_3",
+                    "question": "What happens in open addressing if a hash table approaches load factor 1.0 without resizing?",
+                    "options": [
+                        "Probe sequences become long, degrading lookup and insertion performance toward O(n)",
+                        "Hash lookups become strictly O(1) worst-case without probes",
+                        "Separate chains automatically replace the array",
+                        "Hash functions stop computing modulo arithmetic"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "High load factors cause clustering and long probe sequences in open addressing."
+                }
+            ]
+        elif "dynamic programming" in topic_lower or "memoization" in topic_lower:
+            questions = [
+                {
+                    "id": "q_dp_1",
+                    "question": "Which two properties characterize problems solvable via Dynamic Programming?",
+                    "options": [
+                        "Optimal substructure and overlapping subproblems",
+                        "Divide-and-conquer independence and greedy choice uniqueness",
+                        "Randomization and constant space complexity",
+                        "Directed cycles and NP-completeness"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "Dynamic Programming optimizes recursive solutions that exhibit optimal substructure and overlapping subproblems."
+                },
+                {
+                    "id": "q_dp_2",
+                    "question": "What does top-down memoization store to avoid redundant recursive computation?",
+                    "options": [
+                        "Previously computed subproblem results indexed by subproblem state",
+                        "All unsorted input permutations in a priority queue",
+                        "Only the final global answer without intermediate states",
+                        "Duplicate copies of the recursion stack frames"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "Memoization caches subproblem answers on first evaluation so repeated subproblems return in O(1)."
+                },
+                {
+                    "id": "q_dp_3",
+                    "question": "How does bottom-up tabulation differ from top-down memoization?",
+                    "options": [
+                        "Tabulation fills an iterative table from base cases upward without recursive call stack overhead",
+                        "Tabulation recalculates overlapping subproblems on every step",
+                        "Tabulation only solves tree traversal problems",
+                        "Tabulation cannot achieve polynomial runtime"
+                    ],
+                    "correct_index": 0,
+                    "explanation": "Bottom-up tabulation iteratively solves smaller subproblems first in dependency order."
+                }
+            ]
+        elif "search" in topic_lower or "tree" in topic_lower or "bst" in topic_lower: # Searching / Binary Search / Trees
             questions = [
                 {
                     "id": "q_search_1",
@@ -696,12 +944,71 @@ class GeminiProvider(AIProvider):
                     "explanation": "In-order traversal visits left subtree first, then root, then right subtree, producing monotonic sorted keys."
                 }
             ]
+        else:
+            pts = [str(p).strip() for p in ((video_knowledge or {}).get("important_points") or []) if str(p).strip()]
+            questions = []
+            for idx, pt in enumerate(pts[:max(3, num_questions)]):
+                questions.append({
+                    "id": f"q_topic_{idx + 1}",
+                    "question": f"Which key principle accurately reflects {topic}?",
+                    "options": [
+                        pt,
+                        f"Skipping validation of inputs and edge cases in {topic}",
+                        f"Using an unrelated heuristic that ignores {topic} constraints",
+                        f"Avoiding modular structure when applying {topic}"
+                    ],
+                    "correct_index": 0,
+                    "explanation": f"Grounded in the lesson material for {topic}: {pt}"
+                })
+            while len(questions) < max(3, num_questions):
+                n = len(questions) + 1
+                questions.append({
+                    "id": f"q_topic_gen_{n}",
+                    "question": f"When studying {topic} (check {n}), what is the most reliable engineering approach?",
+                    "options": [
+                        f"Verify core invariants, boundary conditions, and step-by-step behavior in {topic}",
+                        f"Assume all inputs behave identically regardless of {topic} rules",
+                        f"Bypass correctness checks in favor of unverified shortcuts",
+                        f"Ignore complexity and state constraints during execution"
+                    ],
+                    "correct_index": 0,
+                    "explanation": f"Understanding invariants and edge cases is essential for mastering {topic}."
+                })
+
+        # Ensure every question in fallback has an engaging element attached
+        for q in questions:
+            if not q.get("engaging_element"):
+                q_text = (q.get("question") or "").lower()
+                if "search" in topic_lower or "search" in q_text:
+                    q["engaging_element"] = {
+                        "type": "fun_fact",
+                        "title": "💡 Lightning Search Fact",
+                        "content": "To find one item among 4 billion sorted records, linear search takes 4 billion steps. Binary search takes at most 32 steps!"
+                    }
+                elif "sort" in topic_lower or "sort" in q_text:
+                    q["engaging_element"] = {
+                        "type": "surprising_application",
+                        "title": "🚀 Real-World Sorting",
+                        "content": "Python and Java use Timsort — an adaptive hybrid of Merge Sort and Insertion Sort that detects pre-ordered chunks to sort at lightning speed."
+                    }
+                elif "stack" in topic_lower or "queue" in topic_lower or "structure" in topic_lower:
+                    q["engaging_element"] = {
+                        "type": "surprising_application",
+                        "title": "🚀 Everyday LIFO",
+                        "content": "Every time you press Ctrl+Z (Undo) in your code editor or browser, a Stack data structure is popping your most recent edit off the top!"
+                    }
+                else:
+                    q["engaging_element"] = {
+                        "type": "fun_fact",
+                        "title": "💡 Algorithmic Origin",
+                        "content": "The word 'algorithm' comes from 9th-century mathematician Al-Khwarizmi, whose pioneering texts introduced algebra to the world!"
+                    }
 
         return {
             "quiz_id": 101,
             "title": f"Adaptive Micro-Quiz: {topic}",
             "target_affect": target_affect,
-            "questions": questions
+            "questions": questions[:num_questions] if num_questions else questions
         }
 
 

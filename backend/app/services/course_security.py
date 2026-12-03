@@ -19,9 +19,8 @@ class CourseSecurityService:
         if not user:
             return False
 
-        # 1. Admins and Teachers/Educators have full access to inspect/teach courses
         role_normalized = (user.role or "").strip().lower()
-        if role_normalized in ["admin", "teacher", "instructor", "educator"]:
+        if role_normalized == "admin":
             return True
 
         # 2. Retrieve Course
@@ -29,17 +28,24 @@ class CourseSecurityService:
         if not course:
             return False
 
-        # 3. If Course is FREE (is_premium == False), any authenticated student has access
-        if not getattr(course, "is_premium", False):
-            return True
+        # 3. Teachers/Educators can always access their own courses, or published free courses
+        if role_normalized in ["teacher", "instructor", "educator"]:
+            if course.teacher_id == user.id:
+                return True
+            return (course.status or "published") == "published" and not getattr(course, "is_premium", False)
 
-        # 4. If Course is PREMIUM (is_premium == True), verify active Enrollment record
+        # 4. Students: draft/archived courses require active enrollment; published free courses are accessible
         enrollment = db.query(Enrollment).filter(
             Enrollment.student_id == user.id,
             Enrollment.course_id == course_id
         ).first()
+        if enrollment is not None:
+            return True
 
-        return enrollment is not None
+        if (course.status or "published") != "published":
+            return False
+
+        return not getattr(course, "is_premium", False)
 
     @staticmethod
     def verify_course_entitlement(db: Session, user: Optional[User], course_id: int):

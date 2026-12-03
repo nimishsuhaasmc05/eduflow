@@ -11,7 +11,7 @@ Fields:
   - escalation_level: 1=nudge, 2=explanation, 3=quiz, 4=break
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Column, Integer, Float, String, Boolean, DateTime, ForeignKey
 from app.core.database import Base
 
@@ -47,5 +47,5 @@ class InterventionLog(Base):
     dismissed = Column(Boolean, default=False)  # True if student dismissed without engaging
 
     # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     resolved_at = Column(DateTime, nullable=True)  # When outcome was recorded

@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Course, Module } from '../../types';
+import { createPortal } from 'react-dom';
+import { Course, Module, ModuleKnowledgeStatus } from '../../types';
 import { courseApi, videoApi } from '../../services/api';
+import { resolveMediaUrl } from '../../utils/media';
 import { EDUCATION_IMAGE_PRESETS, getEducationImageUrl } from '../../utils/images';
 import { isYouTubeUrl, getYouTubeEmbedUrl } from '../../utils/video';
 import { 
   X, Plus, Trash2, ArrowUp, ArrowDown, Video, Save, BookOpen, Layers, 
   CheckCircle2, FileText, Image as ImageIcon, RotateCcw, AlertCircle, Play,
-  Upload, Film
+  Upload, Film, Award, RefreshCw
 } from 'lucide-react';
+import { FinalAssessmentConfigPanel } from './FinalAssessmentConfigPanel';
+import { useDialogA11y } from '../common/Modal';
 
 interface CourseEditorModalProps {
   course?: Course | null;
@@ -17,16 +21,15 @@ interface CourseEditorModalProps {
 
 export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, onClose, onSaved }) => {
   const isEditing = !!course && !!course.id;
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
-  const resolveVideoPreviewUrl = (url?: string) => {
-    if (!url) return '';
-    if (url.startsWith('/')) {
-      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:8000';
-      const backendOrigin = apiBase.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
-      return `${backendOrigin}${url}`;
-    }
-    return url;
-  };
+  useDialogA11y({
+    isOpen: true,
+    onClose,
+    containerRef: dialogRef,
+  });
+
+  const resolveVideoPreviewUrl = (url?: string) => resolveMediaUrl(url) || '';
 
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -34,13 +37,14 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
   };
 
   // Course state
-  const [activeTab, setActiveTab] = useState<'info' | 'modules'>('info');
+  const [activeTab, setActiveTab] = useState<'info' | 'modules' | 'assessment'>('info');
   const [title, setTitle] = useState(course?.title || '');
   const [description, setDescription] = useState(course?.description || '');
   const [category, setCategory] = useState(course?.category || 'Computer Science');
   const [difficulty, setDifficulty] = useState(course?.difficulty || 'Intermediate');
   const [status, setStatus] = useState(course?.status || 'published');
   const [durationHours, setDurationHours] = useState<number>(course?.duration_hours || 5.0);
+  const [isPremium, setIsPremium] = useState<boolean>(Boolean(course?.is_premium));
   const [thumbnailUrl, setThumbnailUrl] = useState(course?.thumbnail_url || EDUCATION_IMAGE_PRESETS[0].url);
   const [learningObjectives, setLearningObjectives] = useState(
     course?.learning_objectives || 
@@ -57,6 +61,8 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
   const [savingModuleId, setSavingModuleId] = useState<number | null>(null);
   const [moduleFeedback, setModuleFeedback] = useState<{ [key: number]: { type: 'success' | 'error'; msg: string } }>({});
   const [moduleUploadingState, setModuleUploadingState] = useState<{ [key: number]: { isUploading: boolean; progress: number; error: string | null } }>({});
+  const [moduleKnowledgeStatus, setModuleKnowledgeStatus] = useState<Record<number, ModuleKnowledgeStatus>>({});
+  const [reextractingModuleIds, setReextractingModuleIds] = useState<Record<number, boolean>>({});
 
   // New module inputs state
   const [newModuleTitle, setNewModuleTitle] = useState('');
@@ -77,21 +83,137 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (course) {
-      setTitle(course.title);
-      setDescription(course.description);
-      setCategory(course.category || 'Computer Science');
-      setDifficulty(course.difficulty || 'Intermediate');
-      setStatus(course.status || 'published');
-      setDurationHours(course.duration_hours || 5.0);
-      setThumbnailUrl(course.thumbnail_url || getEducationImageUrl(null, course.category));
-      setLearningObjectives(course.learning_objectives || "✓ Core fundamentals & practical hands-on projects");
-      
-      const loadedMods = course.modules || [];
-      setModules(loadedMods);
-      setEditingModules(JSON.parse(JSON.stringify(loadedMods)));
+    if (!course) return;
+    let cancelled = false;
+    setTitle(course.title);
+    setDescription(course.description);
+    setCategory(course.category || 'Computer Science');
+    setDifficulty(course.difficulty || 'Intermediate');
+    setStatus(course.status || 'published');
+    setDurationHours(course.duration_hours || 5.0);
+    setIsPremium(Boolean(course.is_premium));
+    setThumbnailUrl(course.thumbnail_url || getEducationImageUrl(null, course.category));
+    setLearningObjectives(course.learning_objectives || "✓ Core fundamentals & practical hands-on projects");
+
+    const loadedMods = course.modules || [];
+    setModules(loadedMods);
+    setEditingModules(JSON.parse(JSON.stringify(loadedMods)));
+
+    if (course.id) {
+      courseApi.getCourseById(course.id)
+        .then((fullCourse) => {
+          if (cancelled) return;
+          setTitle(fullCourse.title);
+          setDescription(fullCourse.description);
+          setCategory(fullCourse.category || 'Computer Science');
+          setDifficulty(fullCourse.difficulty || 'Intermediate');
+          setStatus(fullCourse.status || 'published');
+          setDurationHours(fullCourse.duration_hours || 5.0);
+          setIsPremium(Boolean(fullCourse.is_premium));
+          setLearningObjectives(fullCourse.learning_objectives || "✓ Core fundamentals & practical hands-on projects");
+          const fullMods = fullCourse.modules || [];
+          setModules(fullMods);
+          setEditingModules(JSON.parse(JSON.stringify(fullMods)));
+        })
+        .catch(() => {
+          // Keep passed course metadata if detail fetch fails
+        });
     }
+    return () => {
+      cancelled = true;
+    };
   }, [course]);
+
+  const fetchModuleKnowledgeStatus = async (moduleId: number) => {
+    try {
+      const statusData = await videoApi.getModuleKnowledgeStatus(moduleId);
+      setModuleKnowledgeStatus((prev) => ({ ...prev, [moduleId]: statusData }));
+    } catch {
+      // Gracefully ignore 404/network errors if not yet extracted
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const savedIds = modules
+      .map((m) => m.id)
+      .filter((id): id is number => typeof id === 'number' && id > 0);
+
+    if (savedIds.length === 0) return;
+
+    Promise.all(
+      savedIds.map(async (moduleId) => {
+        try {
+          const statusData = await videoApi.getModuleKnowledgeStatus(moduleId);
+          if (!cancelled) {
+            setModuleKnowledgeStatus((prev) => ({ ...prev, [moduleId]: statusData }));
+          }
+        } catch {
+          // Gracefully ignore 404/network errors if not yet extracted
+        }
+      })
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [modules]);
+
+  const handleReextractModuleKnowledge = async (moduleId: number, index: number) => {
+    setReextractingModuleIds((prev) => ({ ...prev, [moduleId]: true }));
+    try {
+      const updatedStatus = await videoApi.reextractModuleKnowledge(moduleId);
+      setModuleKnowledgeStatus((prev) => ({ ...prev, [moduleId]: updatedStatus }));
+    } catch (err: any) {
+      console.error('Re-extract knowledge error:', err);
+      setModuleFeedback((prev) => ({
+        ...prev,
+        [index]: {
+          type: 'error',
+          msg: err?.response?.data?.detail || 'Failed to re-extract module knowledge.',
+        },
+      }));
+    } finally {
+      setReextractingModuleIds((prev) => ({ ...prev, [moduleId]: false }));
+    }
+  };
+
+  const renderKnowledgeStatusPill = (knowledgeStatus?: ModuleKnowledgeStatus, isReextracting?: boolean) => {
+    const status = knowledgeStatus?.extraction_status;
+    if (isReextracting || status === 'PROCESSING') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-stone-800/80 text-amber-200 border-amber-500/30">
+          Extracting Lesson Knowledge...
+        </span>
+      );
+    }
+    if (status === 'COMPLETED' && knowledgeStatus?.is_timestamped) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-emerald-950/60 text-emerald-300 border-emerald-500/40">
+          {`Timestamped Knowledge Ready (${knowledgeStatus.segment_count} segments)`}
+        </span>
+      );
+    }
+    if (status === 'COMPLETED_UNTIMESTAMPED' || (status === 'COMPLETED' && !knowledgeStatus?.is_timestamped)) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-amber-950/60 text-amber-300 border-amber-500/40">
+          {`Untimestamped (${knowledgeStatus?.segment_count ?? 0} segments — add [MM:SS] transcript for timestamp precision)`}
+        </span>
+      );
+    }
+    if (status === 'FAILED') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-rose-950/60 text-rose-300 border-rose-500/40">
+          Extraction Failed — Check transcript/URL &amp; retry
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-stone-900/70 text-stone-300 border-stone-700">
+        Not Extracted
+      </span>
+    );
+  };
 
   // Main Course Info Save Handler
   const handleSaveCourseInfo = async (e: React.FormEvent) => {
@@ -106,6 +228,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
         category,
         difficulty,
         status,
+        is_premium: isPremium,
         duration_hours: Number(durationHours),
         thumbnail_url: thumbnailUrl,
         learning_objectives: learningObjectives
@@ -194,6 +317,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
           ...moduleFeedback,
           [index]: { type: 'success', msg: '✓ Module updated successfully' }
         });
+        fetchModuleKnowledgeStatus(targetMod.id);
         onSaved();
       } else {
         // Local state update when creating a new course draft
@@ -382,8 +506,12 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
     setModules(updated);
 
     if (isEditing && course?.id) {
-      courseApi.reorderModules(course.id, updated.map(m => ({ id: m.id!, order: m.order }))).catch(() => {});
-      onSaved();
+      try {
+        await courseApi.reorderModules(course.id, updated.map(m => ({ id: m.id!, order: m.order })));
+        onSaved();
+      } catch {
+        setErrorMsg("Failed to persist module order after deletion.");
+      }
     }
   };
 
@@ -401,32 +529,53 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
     setModules(reordered);
 
     if (isEditing && course?.id) {
-      courseApi.reorderModules(course.id, reordered.map(m => ({ id: m.id!, order: m.order }))).catch(() => {});
-      onSaved();
+      try {
+        await courseApi.reorderModules(course.id, reordered.map(m => ({ id: m.id!, order: m.order })));
+        onSaved();
+      } catch {
+        setErrorMsg("Failed to save reordered module sequence.");
+      }
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-[#07111F]/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto font-sans">
-      <div className="bg-[#0B1728] border border-[#24425C] rounded-3xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-[#F5F9FC]">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-50 bg-[#07111F]/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-hidden font-sans"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="course-editor-modal-title"
+        tabIndex={-1}
+        className="bg-[#0B1728] border border-[#24425C] rounded-3xl w-full max-w-4xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden text-[#F5F9FC] outline-none"
+      >
         
         {/* Modal Header */}
-        <div className="p-6 border-b border-[#24425C] flex items-center justify-between bg-[#10243A]">
-          <div>
-            <h2 className="text-xl font-bold text-white flex items-center space-x-2">
-              <BookOpen className="w-5 h-5 text-[#27D7E8]" />
-              <span>{isEditing ? `Edit Course: ${course?.title}` : 'Create New Course'}</span>
+        <div className="shrink-0 p-4 sm:p-6 border-b border-[#24425C] flex items-center justify-between gap-3 bg-[#10243A]">
+          <div className="min-w-0">
+            <h2 id="course-editor-modal-title" className="text-xl font-bold text-white flex items-center space-x-2">
+              <BookOpen className="w-5 h-5 shrink-0 text-[#27D7E8]" aria-hidden="true" />
+              <span className="truncate">{isEditing ? `Edit Course: ${course?.title}` : 'Create New Course'}</span>
             </h2>
             <p className="text-xs text-[#9FB2C5] mt-1">Configure curriculum details, YouTube video links, and module metadata.</p>
           </div>
 
-          <button onClick={onClose} className="p-2 rounded-xl text-[#9FB2C5] hover:text-white hover:bg-[#142B43] transition-colors">
-            <X className="w-5 h-5" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close course editor modal"
+            className="p-2 shrink-0 rounded-xl text-[#9FB2C5] hover:text-white hover:bg-[#142B43] transition-colors"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex border-b border-[#24425C] bg-[#0B1728] px-6">
+        <div className="shrink-0 flex overflow-x-auto border-b border-[#24425C] bg-[#0B1728] px-4 sm:px-6">
           <button
             type="button"
             onClick={() => setActiveTab('info')}
@@ -447,6 +596,18 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
             <Layers className="w-4 h-4" />
             <span>2. Course Modules ({editingModules.length})</span>
           </button>
+          {course?.id && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('assessment')}
+              className={`py-3 px-4 text-xs font-bold border-b-2 flex items-center space-x-2 transition-colors ${
+                activeTab === 'assessment' ? 'border-[#27D7E8] text-[#58E6F2]' : 'border-transparent text-[#9FB2C5] hover:text-white'
+              }`}
+            >
+              <Award className="w-4 h-4" />
+              <span>3. Final Assessment</span>
+            </button>
+          )}
         </div>
 
         {/* Status Alerts */}
@@ -465,8 +626,8 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
         )}
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-6">
-          {activeTab === 'info' ? (
+        <div className="p-4 sm:p-6 overflow-y-auto overflow-x-hidden overscroll-contain flex-1 min-h-0 space-y-6">
+          {activeTab === 'info' && (
             /* FORM ONLY FOR TAB 1 COURSE INFO */
             <form id="course-form" onSubmit={handleSaveCourseInfo} className="space-y-5">
               
@@ -540,6 +701,29 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                <div>
+                  <label className="block text-xs font-bold text-[#9FB2C5] mb-1.5 uppercase tracking-wider">Duration (Hours)</label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    step={0.5}
+                    value={durationHours}
+                    onChange={(e) => setDurationHours(Number(e.target.value) || 1)}
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#10243A] border border-[#24425C] text-xs text-white focus:border-[#27D7E8] focus:outline-none"
+                  />
+                </div>
+                <label className="flex items-center space-x-2.5 pt-5 text-xs font-bold text-[#9FB2C5] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isPremium}
+                    onChange={(e) => setIsPremium(e.target.checked)}
+                    className="rounded border-[#24425C] bg-[#10243A] text-[#27D7E8]"
+                  />
+                  <span>Premium Course (requires explicit enrollment)</span>
+                </label>
+              </div>
+
               {/* Course Thumbnail Selector */}
               <div>
                 <label className="block text-xs font-bold text-[#9FB2C5] mb-1.5 uppercase tracking-wider flex items-center space-x-1.5">
@@ -584,7 +768,8 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                 />
               </div>
             </form>
-          ) : (
+          )}
+          {activeTab === 'modules' && (
             /* TAB 2: COURSE MODULES EDITING */
             <div className="space-y-6">
               {/* Existing Modules List */}
@@ -623,8 +808,9 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                               disabled={idx === 0}
                               className="p-1.5 rounded-lg bg-[#0B1728] text-[#9FB2C5] hover:text-white disabled:opacity-30 border border-[#24425C]"
                               title="Move Up"
+                              aria-label={`Move module ${idx + 1} up`}
                             >
-                              <ArrowUp className="w-4 h-4" />
+                              <ArrowUp className="w-4 h-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -632,16 +818,18 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                               disabled={idx === editingModules.length - 1}
                               className="p-1.5 rounded-lg bg-[#0B1728] text-[#9FB2C5] hover:text-white disabled:opacity-30 border border-[#24425C]"
                               title="Move Down"
+                              aria-label={`Move module ${idx + 1} down`}
                             >
-                              <ArrowDown className="w-4 h-4" />
+                              <ArrowDown className="w-4 h-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteModule(idx)}
                               className="p-1.5 rounded-lg bg-rose-950/60 text-rose-400 border border-rose-800 hover:bg-rose-900/80 transition-colors"
                               title="Delete Module"
+                              aria-label={`Delete module ${idx + 1}`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -699,9 +887,9 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                                 isYouTube
                                   ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                                   : mod.source_type === 'uploaded_file' || mod.video_url.startsWith('/media/')
-                                    ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+                                    ? 'bg-[#E76F45]/20 text-[#E6A65D] border border-[#E76F45]/40'
                                     : mod.video_url.startsWith('http')
-                                      ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+                                      ? 'bg-[#E76F45]/20 text-[#E6A65D] border border-[#E76F45]/40'
                                       : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
                               }`}>
                                 {isYouTube 
@@ -807,7 +995,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                               <label className="block text-[11px] font-bold text-[#9FB2C5] uppercase tracking-wider">
                                 Lesson Transcript (Optional)
                               </label>
-                              <span className="text-[10px] font-mono font-bold text-cyan-400">
+                              <span className="text-[10px] font-mono font-bold text-[#E6A65D]">
                                 {mod.transcript ? "✓ Custom transcript attached" : isYouTube ? "✓ Auto-fetched from YouTube on save" : "No transcript attached"}
                               </span>
                             </div>
@@ -820,6 +1008,28 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                             />
                           </div>
                         </div>
+
+                        {/* Lesson Knowledge Status Indicator (Saved Modules) */}
+                        {typeof mod.id === 'number' && mod.id > 0 && (
+                          <div className="px-3 py-2.5 rounded-xl bg-[#0B1728]/80 border border-[#24425C] flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[11px] font-bold text-[#9FB2C5] uppercase tracking-wider">
+                                Lesson Knowledge Status
+                              </span>
+                              {renderKnowledgeStatusPill(moduleKnowledgeStatus[mod.id], reextractingModuleIds[mod.id])}
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={!!reextractingModuleIds[mod.id]}
+                              onClick={() => handleReextractModuleKnowledge(mod.id!, idx)}
+                              className="px-2.5 py-1 rounded-lg bg-[#142B43] text-[#58E6F2] text-[11px] font-bold border border-[#24425C] hover:bg-[#10243A] disabled:opacity-50 transition-colors flex items-center space-x-1.5"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${reextractingModuleIds[mod.id] ? 'animate-spin' : ''}`} />
+                              <span>{reextractingModuleIds[mod.id] ? 'Re-extracting...' : 'Re-extract Knowledge'}</span>
+                            </button>
+                          </div>
+                        )}
 
                         {/* Per-Module Action Buttons Row */}
                         <div className="pt-2 border-t border-[#24425C] flex items-center justify-between">
@@ -945,7 +1155,7 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
                             isYouTubeUrl(newModuleVideoUrl)
                               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
                               : newModuleVideoUrl.startsWith('http') || newModuleVideoUrl.startsWith('/')
-                                ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
+                                ? 'bg-[#E76F45]/20 text-[#E6A65D] border border-[#E76F45]/40'
                                 : 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
                           }`}>
                             {isYouTubeUrl(newModuleVideoUrl) ? '✓ Valid YouTube video' : newModuleVideoUrl.startsWith('http') || newModuleVideoUrl.startsWith('/') ? '✓ Direct Video URL' : 'Invalid YouTube URL'}
@@ -1147,10 +1357,18 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
               </div>
             </div>
           )}
+
+          {activeTab === 'assessment' && course?.id && (
+            <FinalAssessmentConfigPanel
+              courseId={course.id}
+              courseTitle={course.title}
+              onSaved={onSaved}
+            />
+          )}
         </div>
 
         {/* Modal Footer */}
-        <div className="p-6 border-t border-[#24425C] bg-[#10243A] flex items-center justify-between">
+        <div className="shrink-0 p-4 sm:p-6 border-t border-[#24425C] bg-[#10243A] flex items-center justify-between">
           <button
             type="button"
             onClick={onClose}
@@ -1174,4 +1392,6 @@ export const CourseEditorModal: React.FC<CourseEditorModalProps> = ({ course, on
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

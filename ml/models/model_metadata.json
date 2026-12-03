@@ -1,0 +1,140 @@
+{
+  "model_type": "XGBClassifier",
+  "dataset_source": "DAiSEE_real",
+  "training_data_type": "REAL",
+  "dataset_name": "DAiSEE_empirical_v1",
+  "training_timestamp": "2026-09-07T07:32:22.171393+00:00",
+  "feature_schema": [
+    "mean_ear",
+    "ear_variance",
+    "blink_rate",
+    "prolonged_closure_ratio",
+    "gaze_center_ratio",
+    "gaze_away_duration_sec",
+    "head_yaw_mean",
+    "head_pitch_mean",
+    "head_roll_mean",
+    "head_stability_score",
+    "mouth_open_ratio",
+    "yawn_frequency_cpm",
+    "face_presence_ratio",
+    "interaction_rate_cpm",
+    "video_active_ratio",
+    "recent_quiz_score",
+    "time_since_interaction_sec"
+  ],
+  "visual_features": [
+    "mean_ear",
+    "ear_variance",
+    "blink_rate",
+    "prolonged_closure_ratio",
+    "gaze_center_ratio",
+    "gaze_away_duration_sec",
+    "head_yaw_mean",
+    "head_pitch_mean",
+    "head_roll_mean",
+    "head_stability_score",
+    "mouth_open_ratio",
+    "yawn_frequency_cpm",
+    "face_presence_ratio"
+  ],
+  "labels_used": [
+    "ENGAGED",
+    "FOCUSED",
+    "LOW_ENGAGEMENT"
+  ],
+  "label_mapping": {
+    "ENGAGED": 0,
+    "FOCUSED": 1,
+    "LOW_ENGAGEMENT": 2
+  },
+  "number_of_samples": 3633,
+  "number_of_subjects": 46,
+  "split_method": "subject_level_split",
+  "samples_trained": 2352,
+  "samples_val": 615,
+  "samples_tested": 666,
+  "train_subjects": 34,
+  "val_subjects": 6,
+  "test_subjects": 6,
+  "subject_overlap": 0,
+  "n_estimators": 120,
+  "max_depth": 4,
+  "test_metrics": {
+    "accuracy": 0.4099099099099099,
+    "f1_macro": 0.19382321618743345,
+    "f1_weighted": 0.2383501712575195,
+    "precision_macro": 0.13663663663663664,
+    "recall_macro": 0.3333333333333333
+  },
+  "confusion_matrix": [
+    [
+      273,
+      0,
+      0
+    ],
+    [
+      374,
+      0,
+      0
+    ],
+    [
+      19,
+      0,
+      0
+    ]
+  ],
+  "classification_report": {
+    "ENGAGED": {
+      "precision": 0.4099099099099099,
+      "recall": 1.0,
+      "f1-score": 0.5814696485623003,
+      "support": 273.0
+    },
+    "FOCUSED": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 374.0
+    },
+    "LOW_ENGAGEMENT": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1-score": 0.0,
+      "support": 19.0
+    },
+    "accuracy": 0.4099099099099099,
+    "macro avg": {
+      "precision": 0.13663663663663664,
+      "recall": 0.3333333333333333,
+      "f1-score": 0.19382321618743345,
+      "support": 666.0
+    },
+    "weighted avg": {
+      "precision": 0.16802613424235047,
+      "recall": 0.4099099099099099,
+      "f1-score": 0.2383501712575195,
+      "support": 666.0
+    }
+  },
+  "feature_importances": {
+    "mean_ear": 0.0,
+    "ear_variance": 0.0,
+    "blink_rate": 0.0,
+    "prolonged_closure_ratio": 0.0,
+    "gaze_center_ratio": 0.0,
+    "gaze_away_duration_sec": 0.0,
+    "head_yaw_mean": 0.0,
+    "head_pitch_mean": 0.0,
+    "head_roll_mean": 0.0,
+    "head_stability_score": 0.0,
+    "mouth_open_ratio": 0.0,
+    "yawn_frequency_cpm": 0.0,
+    "face_presence_ratio": 0.0,
+    "interaction_rate_cpm": 0.0,
+    "video_active_ratio": 0.0,
+    "recent_quiz_score": 0.0,
+    "time_since_interaction_sec": 0.0
+  },
+  "model_version": "1.0.0-DAiSEE-real"
+}

@@ -2,24 +2,161 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-brand-terracotta: #E76F45;
+  --color-brand-terracotta-deep: #D45B32;
+  --color-brand-forest: #253B35;
+  --color-brand-saffron: #D9A441;
+  --color-brand-ivory: #F4EBDD;
+  --color-brand-graphite: #121413;
+  --color-brand-card: #1C1F1D;
+  --color-brand-border: #2C312E;
+  --glow-brand: rgba(231, 111, 69, 0.32);
+
+  /* Centralized EduFlow Warm Editorial Surface & Typography Tokens (Light) */
+  --ef-bg: #F4EBDD;
+  --ef-bg-tint: #EFE3D0;
+  --ef-surface: #FAF6EE;
+  --ef-surface-elevated: #FFFFFF;
+  --ef-surface-subtle: #EFE3D0;
+  --ef-border: #E2D5C1;
+  --ef-border-strong: #D5C5AE;
+  --ef-text: #1D2421;
+  --ef-text-body: #2D3632;
+  --ef-text-muted: #5C6660;
+  --ef-accent: #E76F45;
+  --ef-accent-bright: #F0835A;
+  --ef-accent-hover: #D45B32;
+  --ef-forest: #253B35;
+  --ef-saffron: #D9A441;
+}
+
+.dark {
+  /* Centralized EduFlow Cinematic Graphite & Warm Amber Surface Tokens (Dark) */
+  --ef-bg: #121413;
+  --ef-bg-tint: #171A18;
+  --ef-surface: #1C1F1D;
+  --ef-surface-elevated: #242825;
+  --ef-surface-subtle: #181B19;
+  --ef-border: #2C312E;
+  --ef-border-strong: #3B423E;
+  --ef-text: #F4EBDD;
+  --ef-text-body: #E5DCCD;
+  --ef-text-muted: #A39B8E;
+  --ef-accent: #E76F45;
+  --ef-accent-bright: #E6A65D;
+  --ef-accent-hover: #D9A441;
+  --ef-forest: #253B35;
+  --ef-saffron: #D9A441;
+}
+
+@layer components {
+  .ef-card {
+    background-color: var(--ef-surface);
+    border: 1px solid var(--ef-border-strong);
+    border-radius: 1rem;
+    box-shadow: 0 4px 20px -6px rgba(37, 59, 53, 0.08), 0 1px 3px 0 rgba(29, 36, 33, 0.04);
+  }
+
+  .dark .ef-card {
+    border-color: var(--ef-border);
+    box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
+  }
+
+  .ef-card-interactive {
+    background-color: var(--ef-surface);
+    border: 1px solid var(--ef-border-strong);
+    border-radius: 1rem;
+    transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .dark .ef-card-interactive {
+    border-color: var(--ef-border);
+  }
+
+  .ef-card-interactive:hover {
+    border-color: var(--ef-accent);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -10px rgba(231, 111, 69, 0.18);
+  }
+
+  .ef-subcard {
+    background-color: var(--ef-surface-subtle);
+    border: 1px solid var(--ef-border);
+    border-radius: 0.75rem;
+  }
+
+  .ef-surface-hero {
+    position: relative;
+    background: linear-gradient(160deg, #FAF6EE 0%, #EFE3D0 100%);
+    border: 1px solid var(--ef-border-strong);
+    border-radius: 1.25rem;
+    box-shadow: 0 10px 32px -12px rgba(37, 59, 53, 0.14);
+    overflow: hidden;
+  }
+
+  .dark .ef-surface-hero {
+    background: linear-gradient(160deg, rgba(36, 40, 37, 0.92) 0%, rgba(28, 31, 29, 0.98) 55%, rgba(18, 20, 19, 1) 100%);
+    border-color: var(--ef-border);
+    box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.85), inset 0 1px 0 0 rgba(230, 166, 93, 0.14);
+  }
+
+  .ef-depth-hairline {
+    position: relative;
+  }
+
+  .ef-depth-hairline::before {
+    content: '';
+    position: absolute;
+    inset-inline: 1.25rem;
+    top: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(231, 111, 69, 0.35), transparent);
+    pointer-events: none;
+  }
+
+  .ef-enter {
+    animation: heroEntrance 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .ef-stagger-1 { animation-delay: 40ms; }
+  .ef-stagger-2 { animation-delay: 90ms; }
+  .ef-stagger-3 { animation-delay: 140ms; }
+  .ef-stagger-4 { animation-delay: 190ms; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ef-enter,
+  .ef-stagger-1,
+  .ef-stagger-2,
+  .ef-stagger-3,
+  .ef-stagger-4 {
+    animation: none !important;
+  }
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #F4EBDD;
+    color: #1D2421;
+    font-family: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 
   .dark body {
-    background-color: #080B0F;
-    color: #F1F5F9;
+    background-color: #121413;
+    color: #F4EBDD;
   }
 
-  h1, h2, h3, h4 {
+  h1, h2, h3, h4, h5, h6 {
     letter-spacing: -0.025em;
+  }
+
+  code, kbd, samp, pre, .font-mono {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 }
 
@@ -30,9 +167,10 @@
 }
 
 .sticky-stack-card {
+  position: -webkit-sticky !important;
   position: sticky !important;
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
-  will-change: transform, top;
+  will-change: top;
 }
 
 /* Pronounced Card Stacking Elevation Shadow so overlapping cards are clearly visible */
@@ -46,37 +184,37 @@
 
 /* Diagnostic Flat Panel System */
 .panel-diagnostic {
-  background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  background-color: #FAF6EE;
+  border: 1px solid #E2D5C1;
   border-radius: 8px;
 }
 
 .dark .panel-diagnostic {
-  background-color: #11171D;
-  border: 1px solid #26323A;
+  background-color: #1C1F1D;
+  border: 1px solid #2C312E;
   border-radius: 8px;
 }
 
 .panel-diagnostic-interactive {
-  background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  background-color: #FAF6EE;
+  border: 1px solid #E2D5C1;
   border-radius: 8px;
   transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
 }
 
 .dark .panel-diagnostic-interactive {
-  background-color: #11171D;
-  border: 1px solid #26323A;
+  background-color: #1C1F1D;
+  border: 1px solid #2C312E;
   border-radius: 8px;
   transition: border-color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
 }
 
 .panel-diagnostic-interactive:hover {
-  border-color: #0EA5E9;
+  border-color: #E76F45;
 }
 
 .dark .panel-diagnostic-interactive:hover {
-  border-color: #38BDF8;
+  border-color: #E6A65D;
 }
 
 /* Editorial Heading Fluid Clamp Utility */
@@ -108,784 +246,1208 @@
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F1F5F9;
+  background: #EFE3D0;
 }
 .dark ::-webkit-scrollbar-track {
-  background: #080B0F;
+  background: #121413;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #D5C5AE;
   border-radius: 3px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #26323A;
+  background: #2C312E;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #0EA5E9;
+  background: #E76F45;
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #38BDF8;
+  background: #E6A65D;
 }
 
-/* Reduced Motion Override */
+/* ==========================================================================
+   PINTEREST-INSPIRED MOTION & INTERACTION SYSTEM (EduFlow SaaS v2.5)
+   Smooth cubic-bezier easing, GPU-accelerated transforms, accessible reduced motion.
+   ========================================================================== */
+
+@keyframes heroEntrance {
+  0% {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes modalScaleIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes shimmerSkeleton {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes slideDownSmooth {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+    max-height: 0;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    max-height: 500px;
+  }
+}
+
+/* Staggered entrance utilities */
+.animate-hero-fade-up {
+  animation: heroEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-enter {
+  animation: modalScaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float {
+  animation: subtleFloat 5s ease-in-out infinite;
+}
+
+.animate-slide-down {
+  animation: slideDownSmooth 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes specularSweep {
+  0% {
+    transform: translateX(-150%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(250%) skewX(-20deg);
+  }
+}
+
+.animate-specular {
+  animation: specularSweep 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes laserScan {
+  0% {
+    top: 0%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.8;
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    top: 100%;
+    opacity: 0;
+  }
+}
+
+.animate-laser-scan {
+  animation: laserScan 3.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes pulseFlow {
+  0% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+}
+
+.animate-pulse-flow {
+  animation: pulseFlow 1.6s ease-in-out infinite;
+}
+
+@keyframes textGradientFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-gradient-text {
+  background-size: 200% auto;
+  animation: textGradientFlow 6s ease infinite;
+}
+
+@keyframes radarSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-radar {
+  animation: radarSweep 5s linear infinite;
+}
+
+/* Masked typography reveal */
+.text-mask-wrapper {
+  overflow: hidden;
+  display: block;
+}
+
+.text-mask-child {
+  transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.02) 25%,
+    rgba(255, 255, 255, 0.07) 50%,
+    rgba(255, 255, 255, 0.02) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSkeleton 1.8s infinite ease-in-out;
+}
+
+/* Delays for staggered entrance (animation & transition) */
+.delay-75  { animation-delay: 75ms;  transition-delay: 75ms; }
+.delay-100 { animation-delay: 100ms; transition-delay: 100ms; }
+.delay-150 { animation-delay: 150ms; transition-delay: 150ms; }
+.delay-200 { animation-delay: 200ms; transition-delay: 200ms; }
+.delay-250 { animation-delay: 250ms; transition-delay: 250ms; }
+.delay-300 { animation-delay: 300ms; transition-delay: 300ms; }
+.delay-350 { animation-delay: 350ms; transition-delay: 350ms; }
+.delay-400 { animation-delay: 400ms; transition-delay: 400ms; }
+.delay-450 { animation-delay: 450ms; transition-delay: 450ms; }
+.delay-500 { animation-delay: 500ms; transition-delay: 500ms; }
+.delay-600 { animation-delay: 600ms; transition-delay: 600ms; }
+.delay-700 { animation-delay: 700ms; transition-delay: 700ms; }
+.delay-800 { animation-delay: 800ms; transition-delay: 800ms; }
+.delay-900 { animation-delay: 900ms; transition-delay: 900ms; }
+
+/* Micro-interaction utilities */
+.hover-lift {
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.28s ease;
+  will-change: transform;
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px -12px rgba(231, 111, 69, 0.22);
+}
+
+.hover-lift:active {
+  transform: translateY(-1px) scale(0.98);
+}
+
+.interactive-btn {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.18s ease,
+              background-color 0.18s ease;
+  will-change: transform;
+}
+
+.interactive-btn:active {
+  transform: scale(0.97);
+}
+
+/* Smooth metric interpolation */
+.smooth-metric {
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+              stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.35s ease;
+}
+
+/* Scroll-triggered reveal class - Calm, unhurried, graceful 3D pacing */
+.scroll-reveal {
+  opacity: 0;
+  transform: perspective(1000px) translateY(55px) scale(0.96);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.scroll-reveal.is-revealed {
+  opacity: 1;
+  transform: perspective(1000px) translateY(0) scale(1);
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   DIVERSE 3D SCROLL REVEAL VARIANTS — Rich Bespoke Motion Choreography
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* Slide from left */
+.scroll-reveal.sr-from-left {
+  opacity: 0;
+  transform: perspective(1000px) translateX(-65px) rotateY(-8deg);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-from-left.is-revealed {
+  opacity: 1;
+  transform: perspective(1000px) translateX(0) rotateY(0deg);
+}
+
+/* Slide from right */
+.scroll-reveal.sr-from-right {
+  opacity: 0;
+  transform: perspective(1000px) translateX(65px) rotateY(8deg);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-from-right.is-revealed {
+  opacity: 1;
+  transform: perspective(1000px) translateX(0) rotateY(0deg);
+}
+
+/* Slide from bottom with subtle lift */
+.scroll-reveal.sr-from-bottom {
+  opacity: 0;
+  transform: perspective(1000px) translateY(60px) rotateX(10deg);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-from-bottom.is-revealed {
+  opacity: 1;
+  transform: perspective(1000px) translateY(0) rotateX(0deg);
+}
+
+/* Scale in from depth */
+.scroll-reveal.sr-scale-in {
+  opacity: 0;
+  transform: perspective(1000px) scale(0.88) translateY(35px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-scale-in.is-revealed {
+  opacity: 1;
+  transform: perspective(1000px) scale(1) translateY(0);
+}
+
+/* 3D Isometric Left Tilt */
+.scroll-reveal.sr-iso-left {
+  opacity: 0;
+  transform: perspective(1200px) rotateY(-24deg) rotateX(8deg) translateY(42px) translateZ(-50px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-iso-left.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(0) translateZ(0);
+}
+
+/* 3D Isometric Right Tilt */
+.scroll-reveal.sr-iso-right {
+  opacity: 0;
+  transform: perspective(1200px) rotateY(24deg) rotateX(8deg) translateY(42px) translateZ(-50px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-iso-right.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateY(0deg) rotateX(0deg) translateY(0) translateZ(0);
+}
+
+/* 3D Vertical Elevation with Deep Optical Lift */
+.scroll-reveal.sr-elevation {
+  opacity: 0;
+  transform: perspective(1200px) translateY(54px) scale(0.88) translateZ(-40px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-elevation.is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* 3D Card Deck Fan Variations */
+.scroll-reveal.sr-deck-fan-1 {
+  opacity: 0;
+  transform: perspective(1200px) rotateZ(-4deg) translateY(46px) scale(0.92);
+  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-deck-fan-1.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateZ(0deg) translateY(0) scale(1);
+}
+
+.scroll-reveal.sr-deck-fan-2 {
+  opacity: 0;
+  transform: perspective(1200px) translateY(50px) scale(0.9);
+  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-deck-fan-2.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) translateY(0) scale(1);
+}
+
+.scroll-reveal.sr-deck-fan-3 {
+  opacity: 0;
+  transform: perspective(1200px) rotateZ(4deg) translateY(46px) scale(0.92);
+  transition: opacity 1.4s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-deck-fan-3.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateZ(0deg) translateY(0) scale(1);
+}
+
+/* Cybernetic HUD Card Expansion */
+.scroll-reveal.sr-hud-expand {
+  opacity: 0;
+  transform: perspective(1200px) rotateX(18deg) scale(0.86) translateY(50px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-hud-expand.is-revealed {
+  opacity: 1;
+  transform: perspective(1200px) rotateX(0deg) scale(1) translateY(0);
+}
+
+/* Celestial Portal Bloom */
+.scroll-reveal.sr-portal-bloom {
+  opacity: 0;
+  transform: scale(0.86) translateY(36px);
+  filter: blur(10px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              filter 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-portal-bloom.is-revealed {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  filter: blur(0px);
+}
+
+/* 3D Origami Unfold — Folds down from top like architectural origami */
+.scroll-reveal.sr-origami-unfold {
+  opacity: 0;
+  transform-origin: top center;
+  transform: perspective(1400px) rotateX(-45deg) translateY(50px) scale(0.92);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-origami-unfold.is-revealed {
+  opacity: 1;
+  transform: perspective(1400px) rotateX(0deg) translateY(0) scale(1);
+}
+
+/* 3D Helix Gyroscopic Twist — Spirals along multi-axis into view */
+.scroll-reveal.sr-helix-twist {
+  opacity: 0;
+  transform-origin: center center;
+  transform: perspective(1400px) rotateY(-35deg) rotateZ(-6deg) translateY(48px) scale(0.9);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-helix-twist.is-revealed {
+  opacity: 1;
+  transform: perspective(1400px) rotateY(0deg) rotateZ(0deg) translateY(0) scale(1);
+}
+
+/* 3D Perspective Flip — Glides in with a deep rotational flip */
+.scroll-reveal.sr-perspective-flip {
+  opacity: 0;
+  transform-origin: left center;
+  transform: perspective(1400px) rotateY(-55deg) translateZ(-60px) scale(0.92);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-perspective-flip.is-revealed {
+  opacity: 1;
+  transform: perspective(1400px) rotateY(0deg) translateZ(0) scale(1);
+}
+
+/* 3D Magnetic Float — Floats gently down into magnetic equilibrium */
+.scroll-reveal.sr-magnetic-float {
+  opacity: 0;
+  transform: perspective(1400px) translateY(-55px) scale(0.92) rotateX(12deg);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-magnetic-float.is-revealed {
+  opacity: 1;
+  transform: perspective(1400px) translateY(0) scale(1) rotateX(0deg);
+}
+
+/* Quantum Optical Condense — Condenses from broad celestial glow into crisp typography */
+.scroll-reveal.sr-quantum-condense {
+  opacity: 0;
+  filter: blur(12px);
+  letter-spacing: 0.12em;
+  transform: scale(1.08) translateY(24px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              filter 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              letter-spacing 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-quantum-condense.is-revealed {
+  opacity: 1;
+  filter: blur(0px);
+  letter-spacing: normal;
+  transform: scale(1) translateY(0);
+}
+
+/* Modern Geometric Slice Wipe */
+.scroll-reveal.sr-curtain-slice {
+  opacity: 0;
+  clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  transform: translateX(-40px);
+  transition: opacity 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 1.65s cubic-bezier(0.16, 1, 0.3, 1),
+              clip-path 1.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.scroll-reveal.sr-curtain-slice.is-revealed {
+  opacity: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  transform: translateX(0);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .scroll-reveal,
+  .scroll-reveal.sr-from-left,
+  .scroll-reveal.sr-from-right,
+  .scroll-reveal.sr-from-bottom,
+  .scroll-reveal.sr-scale-in,
+  .scroll-reveal.sr-iso-left,
+  .scroll-reveal.sr-iso-right,
+  .scroll-reveal.sr-elevation,
+  .scroll-reveal.sr-deck-fan-1,
+  .scroll-reveal.sr-deck-fan-2,
+  .scroll-reveal.sr-deck-fan-3,
+  .scroll-reveal.sr-hud-expand,
+  .scroll-reveal.sr-portal-bloom,
+  .scroll-reveal.sr-origami-unfold,
+  .scroll-reveal.sr-helix-twist,
+  .scroll-reveal.sr-perspective-flip,
+  .scroll-reveal.sr-magnetic-float,
+  .scroll-reveal.sr-quantum-condense,
+  .scroll-reveal.sr-curtain-slice {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    letter-spacing: normal !important;
+    clip-path: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   3D PERSPECTIVE & CINEMATIC DEPTH SYSTEM
+   ========================================================================== */
+.perspective-800 { perspective: 800px; }
+.perspective-1000 { perspective: 1000px; }
+.perspective-1200 { perspective: 1200px; }
+.perspective-1600 { perspective: 1600px; }
+
+.transform-style-3d,
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+}
+
+.translate-z-10 { transform: translateZ(10px); }
+.translate-z-20 { transform: translateZ(20px); }
+.translate-z-30 { transform: translateZ(30px); }
+.translate-z-40 { transform: translateZ(40px); }
+.translate-z-50 { transform: translateZ(50px); }
+
+/* 3D Dimensional Card Shadows — Dark Graphite with Warm Terracotta/Amber Lighting */
+.card-3d-shadow {
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7),
+              0 20px 40px -15px rgba(231, 111, 69, 0.14),
+              inset 0 1px 0 0 rgba(244, 235, 221, 0.08);
+}
+
+.card-3d-shadow-lg {
+  box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.85),
+              0 0 40px -5px rgba(230, 166, 93, 0.22),
+              inset 0 1px 0 0 rgba(244, 235, 221, 0.12);
+}
+
+.shadow-glow-blue {
+  box-shadow: 0 0 28px -4px rgba(231, 111, 69, 0.42);
+}
+
+.shadow-glow-cyan {
+  box-shadow: 0 0 28px -4px rgba(217, 164, 65, 0.40);
+}
+
+.glass-midnight-3d,
+.glass-charcoal-3d {
+  background: linear-gradient(135deg, rgba(28, 31, 29, 0.92) 0%, rgba(18, 20, 19, 0.98) 100%);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(230, 166, 93, 0.14);
+}
+
+.glass-light-section {
+  background: #FAF6EE;
+  border: 1px solid #E2D5C1;
+  box-shadow: 0 12px 32px -12px rgba(37, 59, 53, 0.12);
+}
+
+/* Slow orbital spin for cinematic intro ring */
+@keyframes spin-slow {
+  from { transform: translate(-50%, -50%) rotateX(70deg) rotateZ(0deg); }
+  to   { transform: translate(-50%, -50%) rotateX(70deg) rotateZ(360deg); }
+}
+.animate-spin-slow {
+  animation: spin-slow 12s linear infinite;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   ATTRACTIVE 3D BRAND TYPOGRAPHY: EDUFLOW
+   Sculpted with physical titanium depth, chromatic bloom, and specular gleam.
+   ──────────────────────────────────────────────────────────────────────────── */
+.font-display {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.font-syne {
+  font-family: 'Syne', 'Outfit', sans-serif;
+}
+
+.brand-eduflow {
+  font-family: 'Space Grotesk', 'Outfit', sans-serif;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.brand-eduflow-edu {
+  color: #FFFFFF !important;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.95),
+    0 2px 10px rgba(14, 165, 233, 0.4),
+    0 0 25px rgba(255, 255, 255, 0.5);
+  position: relative;
+  display: inline-block;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+.brand-eduflow-flow {
+  color: #38BDF8 !important;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-shadow:
+    0 0 14px rgba(56, 189, 248, 0.95),
+    0 0 28px rgba(14, 165, 233, 0.8),
+    0 2px 4px rgba(0, 0, 0, 0.95);
+  position: relative;
+  display: inline-block;
+  margin-left: 0.03em;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+.brand-eduflow-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22D3EE;
+  box-shadow: 0 0 12px #38BDF8, 0 0 22px #22D3EE;
+  margin-left: 0.18em;
+  margin-bottom: 0.32em;
+  display: inline-block;
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 3D Horizon Gateway Ring on Section Conduits */
+.gateway-3d-ring {
+  transform: perspective(600px) rotateX(74deg);
+  box-shadow: 0 0 35px rgba(14, 165, 233, 0.5), inset 0 0 25px rgba(56, 189, 248, 0.4);
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.6s ease;
+}
+.gateway-3d-ring:hover {
+  transform: perspective(600px) rotateX(62deg) scale(1.08);
+  box-shadow: 0 0 50px rgba(14, 165, 233, 0.8), inset 0 0 35px rgba(56, 189, 248, 0.6);
+}
+
+/* Floating 3D Geometric Polyhedral Wireframe Cube */
+@keyframes spatialCubeFloat {
+  0% {
+    transform: perspective(1000px) rotateX(15deg) rotateY(0deg) translateY(0px);
+  }
+  50% {
+    transform: perspective(1000px) rotateX(35deg) rotateY(180deg) translateY(-25px);
+  }
+  100% {
+    transform: perspective(1000px) rotateX(15deg) rotateY(360deg) translateY(0px);
+  }
+}
+.animate-spatial-cube {
+  animation: spatialCubeFloat 18s linear infinite;
+  transform-style: preserve-3d;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────────
+   PROFESSIONAL 3D TRANSITIONS: LOGO REVEAL, PORTAL WARP & SECTION CONDUITS
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* 1. Apple iPhone Style Kinetic Product Typography Reveal */
+@keyframes appleTextEmerge {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) scale(0.92) translateY(10px);
+    letter-spacing: 0.10em;
+    filter: blur(10px) brightness(0.35);
+  }
+  60% {
+    opacity: 0.95;
+    letter-spacing: 0.01em;
+    filter: blur(1.5px) brightness(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) scale(1) translateY(0);
+    letter-spacing: -0.02em;
+    filter: blur(0px) brightness(1);
+  }
+}
+
+@keyframes appleTitaniumCausticSweep {
+  0% {
+    transform: translateX(-160%) skewX(-25deg);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(200%) skewX(-25deg);
+    opacity: 0;
+  }
+}
+
+.animate-apple-reveal {
+  animation: appleTextEmerge 2.0s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-apple-sweep {
+  animation: appleTitaniumCausticSweep 3.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.5s infinite;
+}
+
+/* 2. 3D Stage Curtain Lift Transition (Intro -> First Page) */
+@keyframes stageCurtainLift {
+  0% {
+    transform: perspective(1400px) translateY(0) rotateX(0deg);
+    opacity: 1;
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    transform: perspective(1400px) translateY(-105%) rotateX(12deg) scale(0.96);
+    opacity: 0;
+  }
+}
+.animate-stage-curtain-lift {
+  animation: stageCurtainLift 1.5s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+  pointer-events: none;
+}
+
+/* 3. Hero Section Spatial Stage Reveal */
+@keyframes heroSpatialStageArrival {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) translateY(35px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) translateY(0) scale(1);
+  }
+}
+.animate-hero-camera {
+  animation: heroSpatialStageArrival 1.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 5. Section Conduit Waveguide Beam Pulse */
+@keyframes conduitStream {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(220%);
+    opacity: 0;
+  }
+}
+.animate-conduit-stream {
+  animation: conduitStream 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* 6. Glowing Horizontal Laser Horizon */
+@keyframes horizonSweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+.animate-horizon-sweep {
+  animation: horizonSweep 5.5s ease-in-out infinite;
+}
+
+/* 7. Interactive 3D Card Hover Perspective */
+.card-3d-interactive {
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+              border-color 0.35s ease;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.card-3d-interactive:hover {
+  transform: translateY(-6px) perspective(900px) rotateX(2.5deg) scale(1.015);
+  box-shadow: 0 20px 45px -10px rgba(0, 0, 0, 0.75), 0 0 35px rgba(14, 165, 233, 0.22);
+}
+
+/* 8. Video-Style Wipe & Light-Blade Reveal for Starting EduFlow Typography (Slowed to 2.4s for majestic delivery) */
+@keyframes videoTitleWipe {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+    transform: perspective(900px) translateY(16px) scale(0.95);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+    transform: perspective(900px) translateY(0) scale(1);
+  }
+}
+
+.animate-video-title-wipe {
+  animation: videoTitleWipe 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Travelling Optical Flare Wipe Bar */
+@keyframes opticalFlareBlade {
+  0% {
+    left: -15%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    left: 115%;
+    opacity: 0;
+  }
+}
+
+.animate-optical-flare-blade {
+  animation: opticalFlareBlade 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes eduflowUnderlineExpand {
+  0% {
+    width: 0%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    width: 100%;
+    opacity: 1;
+  }
+}
+
+.animate-eduflow-underline {
+  animation: eduflowUnderlineExpand 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.8s forwards;
+}
+
+/* 9. Four Distinct 3D Video Scene Transitions Across Landing Page Sections */
+
+/* Variation 1: 3D Stage Push Up (Vertical Stage Lift, directly matching intro curtain transition) */
+.scene-trans-stage-push {
+  opacity: 0.55;
+  transform: perspective(1400px) translateY(48px) rotateX(8deg) scale(0.97);
+  transform-origin: 50% 100%;
+  transition: transform 0.95s cubic-bezier(0.16, 1, 0.3, 1), 
+              opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+.scene-trans-stage-push.scene-entered {
+  opacity: 1;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+/* Variation 2: 3D Horizontal Spatial Whip & Perspective Pan */
+.scene-trans-whip-pan {
+  opacity: 0.55;
+  transform: perspective(1400px) translateX(-60px) rotateY(-8deg) scale(0.97);
+  transform-origin: 0% 50%;
+  transition: transform 0.95s cubic-bezier(0.16, 1, 0.3, 1), 
+              opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+.scene-trans-whip-pan.scene-entered {
+  opacity: 1;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+/* Variation 3: 3D Zoom Tunnel Punch / Fly-Through */
+.scene-trans-zoom-punch {
+  opacity: 0.55;
+  transform: perspective(1400px) translateZ(-90px) rotateX(-4deg) scale(0.94);
+  transform-origin: 50% 50%;
+  transition: transform 0.95s cubic-bezier(0.16, 1, 0.3, 1), 
+              opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+.scene-trans-zoom-punch.scene-entered {
+  opacity: 1;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+/* Variation 4: 3D Isometric Shutter Fold */
+.scene-trans-shutter-fold {
+  opacity: 0.55;
+  transform: perspective(1400px) translateY(48px) rotateX(-7deg) scale(0.97);
+  transform-origin: 50% 0%;
+  transition: transform 0.95s cubic-bezier(0.16, 1, 0.3, 1), 
+              opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+.scene-trans-shutter-fold.scene-entered {
+  opacity: 1;
+  transform: none !important;
+  will-change: auto !important;
+}
+
+/* Screen-Wide Optical Video Shutter Flash during Section Transitions */
+@keyframes sceneTransitionSweep {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  30% {
+    opacity: 0.85;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.3);
+  }
+}
+
+.animate-scene-sweep {
+  animation: sceneTransitionSweep 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Anamorphic Video Flash Leak */
+@keyframes videoAnamorphicFlash {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  35% {
+    transform: scaleX(1);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scaleX(1.4);
+    opacity: 0;
+  }
+}
+
+.animate-video-flash {
+  animation: videoAnamorphicFlash 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 9. Landing Page 3D Spatial Aperture Iris & Inter-Section Dimensional Gates */
+@keyframes apertureIrisRotateOuter {
+  0% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(0deg) scale(0.96);
+  }
+  50% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(180deg) scale(1.03);
+  }
+  100% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(360deg) scale(0.96);
+  }
+}
+
+@keyframes apertureIrisRotateInner {
+  0% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(360deg) scale(1.02);
+  }
+  50% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(180deg) scale(0.97);
+  }
+  100% {
+    transform: perspective(900px) rotateX(72deg) rotateZ(0deg) scale(1.02);
+  }
+}
+
+.gateway-aperture-outer {
+  animation: apertureIrisRotateOuter 16s linear infinite;
+  transform-style: preserve-3d;
+}
+
+.gateway-aperture-inner {
+  animation: apertureIrisRotateInner 12s linear infinite;
+  transform-style: preserve-3d;
+}
+
+/* 10. Photo Holographic HUD Scanline Overlay */
+@keyframes laserScanlineSweep {
+  0% {
+    top: -20%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  90% {
+    opacity: 0.9;
+  }
+  100% {
+    top: 120%;
+    opacity: 0;
+  }
+}
+
+.scanline-laser-sweep {
+  animation: laserScanlineSweep 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.image-hud-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(213, 197, 174, 0.95);
+  box-shadow: 0 20px 45px -16px rgba(37, 59, 53, 0.16), 0 4px 14px -4px rgba(29, 36, 33, 0.06);
+  transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.image-hud-frame:hover {
+  border-color: rgba(231, 111, 69, 0.65);
+  box-shadow: 0 24px 52px -14px rgba(231, 111, 69, 0.24), 0 0 30px rgba(217, 164, 65, 0.16);
+}
+.dark .image-hud-frame {
+  border: 1px solid rgba(44, 49, 46, 0.9);
+  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.8), 0 0 25px rgba(231, 111, 69, 0.12);
+}
+.dark .image-hud-frame:hover {
+  border-color: rgba(230, 166, 93, 0.5);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.9), 0 0 35px rgba(231, 111, 69, 0.28);
+}
+
+/* 11. Cinematic 3D Editorial Landing Choreography */
+.ef-editorial-backdrop {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 0.85;
+  color: transparent;
+  -webkit-text-stroke: 1px rgba(37, 59, 53, 0.12);
+  background: linear-gradient(180deg, rgba(231, 111, 69, 0.08) 0%, rgba(217, 164, 65, 0.02) 70%, transparent 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  user-select: none;
+  pointer-events: none;
+}
+
+.dark .ef-editorial-backdrop {
+  -webkit-text-stroke: 1px rgba(230, 166, 93, 0.16);
+  background: linear-gradient(180deg, rgba(244, 235, 221, 0.06) 0%, rgba(231, 111, 69, 0.02) 70%, transparent 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
+.ef-parallax-back {
+  transform: translate3d(0, calc(var(--hero-scroll, 0px) * -0.14), 0);
+  will-change: transform;
+}
+
+.ef-parallax-mid {
+  transform: translate3d(0, calc(var(--hero-scroll, 0px) * -0.06), 0);
+  will-change: transform;
+}
+
+@keyframes heroStageFloat {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotateX(1deg);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) rotateX(-1deg);
+  }
+}
+
+.ef-hero-stage-float {
+  animation: heroStageFloat 7s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+@keyframes circuitTraceFlow {
+  0% {
+    stroke-dashoffset: 160;
+    opacity: 0.25;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.25;
+  }
+}
+
+.ef-circuit-pulse {
+  stroke-dasharray: 28 132;
+  animation: circuitTraceFlow 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ef-circuit-pulse-delay-1 {
+  animation-delay: 0.8s;
+}
+
+.ef-circuit-pulse-delay-2 {
+  animation-delay: 1.6s;
+}
+
+.ef-circuit-pulse-delay-3 {
+  animation-delay: 2.4s;
+}
+
+@keyframes circuitCoreBeacon {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(139, 92, 246, 0.38), 0 0 36px rgba(85, 214, 190, 0.22);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(85, 214, 190, 0.7), 0 0 58px rgba(139, 92, 246, 0.42);
+    transform: scale(1.03);
+  }
+}
+
+.ef-circuit-core {
+  animation: circuitCoreBeacon 3.6s ease-in-out infinite;
+}
+
+.ef-track-index {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+
+/* Strict prefers-reduced-motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .scroll-reveal,
+  .scroll-reveal.sr-from-left,
+  .scroll-reveal.sr-from-right,
+  .scroll-reveal.sr-from-bottom,
+  .scroll-reveal.sr-scale-in,
+  .scroll-reveal.sr-rotate-in {
+    opacity: 1 !important;
+    transform: none !important;
+  }
   .sticky-stack-card {
     position: relative !important;
     top: auto !important;
     transform: none !important;
   }
-}
-
-/* ==========================================================================
-   EDU-FLOW REDESIGNED COURSE LEARNING WORKSPACE
-   ========================================================================== */
-
-.lp-workspace {
-  display: flex;
-  position: relative;
-  width: 100%;
-  min-height: calc(100vh - 8rem);
-  gap: 1.25rem;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.lp-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Module navigation bar */
-.lp-module-nav {
-  position: relative;
-  z-index: 20;
-}
-
-.lp-module-selector {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 0.625rem 1rem;
-  border-radius: 0.75rem;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.dark .lp-module-selector {
-  background: #0E1420;
-  border-color: #1F293D;
-}
-
-.lp-module-selector:hover {
-  border-color: #06B6D4;
-}
-
-.lp-module-selector__info {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  text-align: left;
-}
-
-.lp-module-selector__label {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  font-family: ui-monospace, monospace;
-  text-transform: uppercase;
-  color: #06B6D4;
-  background: rgba(6, 182, 212, 0.1);
-  padding: 0.15rem 0.5rem;
-  border-radius: 0.375rem;
-  letter-spacing: 0.05em;
-}
-
-.lp-module-selector__title {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: #0F172A;
-}
-
-.dark .lp-module-selector__title {
-  color: #F1F5F9;
-}
-
-.lp-module-selector__chevron {
-  width: 1rem;
-  height: 1rem;
-  color: #94A3B8;
-  transition: transform 0.2s ease;
-}
-
-.lp-module-selector__chevron--open {
-  transform: rotate(180deg);
-}
-
-.lp-module-dropdown {
-  position: absolute;
-  top: calc(100% + 0.375rem);
-  left: 0;
-  right: 0;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.75rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
-  overflow: hidden;
-  z-index: 50;
-  max-height: 18rem;
-  overflow-y: auto;
-}
-
-.dark .lp-module-dropdown {
-  background: #0E1420;
-  border-color: #1F293D;
-  box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.7);
-}
-
-.lp-module-dropdown__item {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  width: 100%;
-  padding: 0.75rem 1rem;
-  text-align: left;
-  border-bottom: 1px solid #F1F5F9;
-  transition: background 0.15s ease;
-  cursor: pointer;
-}
-
-.dark .lp-module-dropdown__item {
-  border-color: #162032;
-}
-
-.lp-module-dropdown__item:hover {
-  background: #F8FAFC;
-}
-
-.dark .lp-module-dropdown__item:hover {
-  background: #141D2E;
-}
-
-.lp-module-dropdown__item--active {
-  background: rgba(6, 182, 212, 0.06);
-}
-
-.dark .lp-module-dropdown__item--active {
-  background: rgba(6, 182, 212, 0.1);
-}
-
-.lp-module-dropdown__number {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: 0.375rem;
-  font-size: 0.6875rem;
-  font-weight: 700;
-  font-family: ui-monospace, monospace;
-  background: #F1F5F9;
-  color: #64748B;
-}
-
-.dark .lp-module-dropdown__number {
-  background: #1A2538;
-  color: #94A3B8;
-}
-
-.lp-module-dropdown__content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.lp-module-dropdown__title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #0F172A;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dark .lp-module-dropdown__title {
-  color: #F1F5F9;
-}
-
-.lp-module-dropdown__duration {
-  font-size: 0.6875rem;
-  color: #94A3B8;
-  font-family: ui-monospace, monospace;
-}
-
-.lp-module-dropdown__check {
-  width: 1rem;
-  height: 1rem;
-  color: #06B6D4;
-}
-
-/* Primary Video Player */
-.lp-player {
-  position: relative;
-  width: 100%;
-  border-radius: 1rem;
-  overflow: hidden;
-  background: #000000;
-  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35);
-  border: 1px solid #E2E8F0;
-}
-
-.dark .lp-player {
-  border-color: #1F293D;
-  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.8);
-}
-
-.lp-player__aspect {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #070B11;
-  overflow: hidden;
-}
-
-.lp-player__iframe {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
-
-.lp-player__bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.625rem 1rem;
-  background: #0E1420;
-  border-top: 1px solid #1F293D;
-}
-
-.lp-player__bar-left {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-width: 0;
-}
-
-.lp-player__bar-icon {
-  width: 0.875rem;
-  height: 0.875rem;
-  color: #06B6D4;
-  shrink: 0;
-}
-
-.lp-player__bar-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #F1F5F9;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lp-player__bar-duration {
-  font-size: 0.6875rem;
-  color: #64748B;
-  font-family: ui-monospace, monospace;
-}
-
-.lp-player__yt-link {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: #94A3B8;
-  padding: 0.25rem 0.5rem;
-  border-radius: 0.375rem;
-  border: 1px solid #1F293D;
-  transition: all 0.15s ease;
-}
-
-.lp-player__yt-link:hover {
-  color: #F1F5F9;
-  border-color: #38BDF8;
-}
-
-.lp-player__native {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: #000000;
-  cursor: pointer;
-  overflow: hidden;
-}
-
-.lp-player__video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.lp-player__play-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(2px);
-  transition: opacity 0.2s ease;
-}
-
-.lp-player__play-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 4rem;
-  height: 4rem;
-  border-radius: 9999px;
-  background: #06B6D4;
-  color: #070B11;
-  box-shadow: 0 0 30px rgba(6, 182, 212, 0.4);
-  transition: transform 0.15s ease;
-}
-
-.lp-player__play-btn:hover {
-  transform: scale(1.08);
-}
-
-.lp-player__controls {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.625rem 1rem;
-  background: linear-gradient(to top, rgba(7, 11, 17, 0.95), rgba(7, 11, 17, 0));
-  z-index: 10;
-}
-
-.lp-player__controls-left {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.lp-player__control-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.1);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.lp-player__control-btn:hover {
-  background: #06B6D4;
-  color: #070B11;
-}
-
-.lp-player__controls-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.lp-player__controls-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #FFFFFF;
-}
-
-.lp-player__controls-time {
-  font-size: 0.625rem;
-  color: #94A3B8;
-  font-family: ui-monospace, monospace;
-}
-
-.lp-player__controls-right {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.lp-player__action-btn {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.625rem;
-  border-radius: 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.lp-player__action-btn--quiz {
-  background: rgba(6, 182, 212, 0.15);
-  color: #38BDF8;
-  border: 1px solid rgba(6, 182, 212, 0.3);
-}
-
-.lp-player__action-btn--quiz:hover {
-  background: #06B6D4;
-  color: #070B11;
-}
-
-.lp-player__action-btn--cert {
-  background: rgba(245, 158, 11, 0.15);
-  color: #FBBF24;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.lp-player__action-btn--cert:hover {
-  background: #F59E0B;
-  color: #070B11;
-}
-
-/* Toolbar: Camera, Biometrics & AI Tutor */
-.lp-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  padding: 0.625rem 1rem;
-  border-radius: 0.75rem;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-}
-
-.dark .lp-toolbar {
-  background: #0E1420;
-  border-color: #1F293D;
-}
-
-.lp-toolbar__left {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  flex-wrap: wrap;
-}
-
-.lp-toolbar__status {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.lp-toolbar__dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
-  background: #94A3B8;
-}
-
-.lp-toolbar__dot--live {
-  background: #10B981;
-  box-shadow: 0 0 8px #10B981;
-}
-
-.lp-toolbar__status-text {
-  font-size: 0.6875rem;
-  font-family: ui-monospace, monospace;
-  font-weight: 600;
-  color: #64748B;
-}
-
-.dark .lp-toolbar__status-text {
-  color: #94A3B8;
-}
-
-.lp-toolbar__btn {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.625rem;
-  border-radius: 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  cursor: pointer;
-  background: #F1F5F9;
-  border: 1px solid #E2E8F0;
-  color: #475569;
-  transition: all 0.15s ease;
-}
-
-.dark .lp-toolbar__btn {
-  background: #141D2E;
-  border-color: #1F293D;
-  color: #94A3B8;
-}
-
-.lp-toolbar__btn:hover {
-  color: #0F172A;
-  border-color: #06B6D4;
-}
-
-.dark .lp-toolbar__btn:hover {
-  color: #F1F5F9;
-  border-color: #06B6D4;
-}
-
-.lp-toolbar__btn--active {
-  background: rgba(6, 182, 212, 0.15) !important;
-  border-color: #06B6D4 !important;
-  color: #06B6D4 !important;
-}
-
-.lp-toolbar__btn--camera-start {
-  background: rgba(6, 182, 212, 0.12);
-  border-color: rgba(6, 182, 212, 0.3);
-  color: #06B6D4;
-}
-
-.lp-toolbar__btn--camera-stop {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.3);
-  color: #EF4444;
-}
-
-.lp-toolbar__gauge {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.lp-toolbar__gauge-label {
-  font-size: 0.625rem;
-  font-family: ui-monospace, monospace;
-  color: #64748B;
-  text-transform: uppercase;
-}
-
-.lp-toolbar__gauge-bar {
-  width: 4rem;
-  height: 0.375rem;
-  border-radius: 9999px;
-  background: #E2E8F0;
-  overflow: hidden;
-}
-
-.dark .lp-toolbar__gauge-bar {
-  background: #1A2538;
-}
-
-.lp-toolbar__gauge-fill {
-  height: 100%;
-  border-radius: 9999px;
-  transition: width 0.3s ease;
-}
-
-.lp-toolbar__gauge-fill--high {
-  background: #10B981;
-}
-
-.lp-toolbar__gauge-fill--mid {
-  background: #F59E0B;
-}
-
-.lp-toolbar__gauge-fill--low {
-  background: #EF4444;
-}
-
-.lp-toolbar__gauge-value {
-  font-size: 0.625rem;
-  font-family: ui-monospace, monospace;
-  font-weight: 700;
-  color: #06B6D4;
-}
-
-.lp-toolbar__state-pill {
-  font-size: 0.625rem;
-  font-family: ui-monospace, monospace;
-  font-weight: 700;
-  padding: 0.15rem 0.45rem;
-  border-radius: 0.375rem;
-  text-transform: uppercase;
-}
-
-.lp-toolbar__state-pill--engaged {
-  background: rgba(16, 185, 129, 0.15);
-  color: #10B981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.lp-toolbar__state-pill--confusion {
-  background: rgba(245, 158, 11, 0.15);
-  color: #F59E0B;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.lp-toolbar__state-pill--distraction {
-  background: rgba(239, 68, 68, 0.15);
-  color: #EF4444;
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-.lp-toolbar__right {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-/* Learning Tools Panel (Webcam + Biometrics) */
-.lp-learning-tools {
-  border-radius: 0.875rem;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  padding: 1rem;
-  animation: fadeIn 0.2s ease-out;
-}
-
-.dark .lp-learning-tools {
-  background: #0E1420;
-  border-color: #1F293D;
-}
-
-.lp-learning-tools__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.875rem;
-  padding-bottom: 0.5rem;
-  border-bottom: 1px solid #F1F5F9;
-}
-
-.dark .lp-learning-tools__header {
-  border-color: #1F293D;
-}
-
-.lp-learning-tools__title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #0F172A;
-}
-
-.dark .lp-learning-tools__title {
-  color: #F1F5F9;
-}
-
-.lp-learning-tools__close {
-  color: #94A3B8;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.lp-learning-tools__close:hover {
-  color: #0F172A;
-}
-
-.dark .lp-learning-tools__close:hover {
-  color: #FFFFFF;
-}
-
-.lp-learning-tools__grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1rem;
-}
-
-@media (min-width: 768px) {
-  .lp-learning-tools__grid {
-    grid-template-columns: 1fr 1fr;
+  .translate-z-10, .translate-z-20, .translate-z-30, .translate-z-40, .translate-z-50 {
+    transform: none !important;
+  }
+  .animate-spin-slow,
+  .ef-hero-stage-float,
+  .ef-circuit-pulse,
+  .ef-circuit-core {
+    animation: none !important;
+  }
+  .ef-parallax-back,
+  .ef-parallax-mid {
+    transform: none !important;
   }
 }
 
-/* AI Tutor Right Side Panel */
-.lp-tutor-panel {
-  width: 24rem;
-  flex-shrink: 0;
-  border-radius: 1rem;
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
-  animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.dark .lp-tutor-panel {
-  background: #0E1420;
-  border-color: #1F293D;
-  box-shadow: 0 20px 35px -10px rgba(0, 0, 0, 0.7);
-}
-
-.lp-tutor-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #E2E8F0;
-  background: #F8FAFC;
-}
-
-.dark .lp-tutor-panel__header {
-  border-color: #1F293D;
-  background: #0A0F18;
-}
-
-.lp-tutor-panel__header-info {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #0F172A;
-}
-
-.dark .lp-tutor-panel__header-info {
-  color: #F1F5F9;
-}
-
-.lp-tutor-panel__close {
-  color: #94A3B8;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.lp-tutor-panel__close:hover {
-  color: #0F172A;
-}
-
-.dark .lp-tutor-panel__close:hover {
-  color: #FFFFFF;
-}
-
-/* Animations */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes slideInRight {
-  from { opacity: 0; transform: translateX(16px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@media (max-width: 1024px) {
-  .lp-workspace {
-    flex-direction: column;
-  }
-  .lp-tutor-panel {
-    width: 100%;
-  }
-}

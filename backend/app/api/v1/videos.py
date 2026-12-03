@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.config import settings
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_current_user
 from app.models.user import User
-from app.models.course import VideoKnowledge, Module, Course
+from app.models.course import VideoKnowledge, LessonKnowledgeSegment, Module, Course
 from app.schemas.ai import VideoAnalysisRequest, VideoAnalysisResponse
 from app.services.video_knowledge_service import VideoKnowledgeService
 
@@ -40,8 +40,18 @@ async def upload_video(
         course = db.query(Course).filter(Course.id == course_id).first()
         if not course:
             raise HTTPException(status_code=404, detail=f"Course {course_id} not found.")
-        if current_user.role != "admin" and course.teacher_id != current_user.id:
+        if (current_user.role or "").strip().lower() != "admin" and course.teacher_id != current_user.id:
             raise HTTPException(status_code=403, detail="You do not have permission to modify this course.")
+
+    if module_id is not None:
+        mod = db.query(Module).filter(Module.id == module_id).first()
+        if not mod:
+            raise HTTPException(status_code=404, detail=f"Module {module_id} not found.")
+        if course_id is not None and mod.course_id != course_id:
+            raise HTTPException(status_code=400, detail="Module does not belong to the specified course.")
+        mod_course = db.query(Course).filter(Course.id == mod.course_id).first()
+        if (current_user.role or "").strip().lower() != "admin" and (not mod_course or mod_course.teacher_id != current_user.id):
+            raise HTTPException(status_code=403, detail="You do not have permission to modify this module's course.")
 
     # Validate file extension
     original_filename = file.filename or "video.mp4"
@@ -124,6 +134,19 @@ async def upload_video(
             mod.source_type = "uploaded_file"
             db.commit()
             db.refresh(mod)
+            try:
+                VideoKnowledgeService.extract_and_persist_for_module(
+                    db=db,
+                    course_id=mod.course_id,
+                    module_id=mod.id,
+                    video_url=mod.video_url,
+                    title=mod.title or "",
+                    description=mod.description or "",
+                    transcript=mod.transcript,
+                    duration_minutes=mod.duration_minutes,
+                )
+            except Exception:
+                pass
 
     return {
         "status": "SUCCESS",
@@ -146,8 +169,27 @@ def analyze_video(
     Ingests video URL, validates metadata & transcript, extracts structured knowledge via Gemini,
     and persists knowledge in PostgreSQL.
     """
+    if (current_user.role or "").lower() not in ["teacher", "instructor", "educator", "admin"]:
+        raise HTTPException(status_code=403, detail="Only teachers and admins can analyze or extract course video knowledge.")
+
     if not req.video_url or len(req.video_url.strip()) < 5:
         raise HTTPException(status_code=400, detail="Invalid video URL provided")
+
+    target_course_id = req.course_id
+    if req.module_id is not None:
+        mod = db.query(Module).filter(Module.id == req.module_id).first()
+        if not mod:
+            raise HTTPException(status_code=404, detail="Module not found")
+        if req.course_id is not None and mod.course_id != req.course_id:
+            raise HTTPException(status_code=400, detail="Module does not belong to the specified course.")
+        target_course_id = mod.course_id
+
+    if target_course_id is not None and (current_user.role or "").lower() != "admin":
+        course = db.query(Course).filter(Course.id == target_course_id).first()
+        if not course:
+            raise HTTPException(status_code=404, detail="Course not found")
+        if course.teacher_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized to analyze videos for another teacher's course.")
 
     vk = VideoKnowledgeService.get_or_create_knowledge(
         db=db,
@@ -197,6 +239,10 @@ def get_video_knowledge(
 
     if vk.course_id:
         CourseSecurityService.verify_course_entitlement(db, current_user, vk.course_id)
+    elif vk.module_id:
+        mod = db.query(Module).filter(Module.id == vk.module_id).first()
+        if mod:
+            CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
 
     return VideoAnalysisResponse(
         status="READY",
@@ -265,6 +311,111 @@ def get_module_video_knowledge(
         analysis_version=vk.analysis_version or "v1.0"
     )
 
+
+def _serialize_knowledge_status(
+    module_id: int,
+    course_id: Optional[int],
+    vk: Optional[VideoKnowledge],
+    segments: list,
+) -> Dict[str, Any]:
+    return {
+        "module_id": module_id,
+        "course_id": course_id,
+        "extraction_status": vk.extraction_status if vk else "PENDING",
+        "is_timestamped": bool(vk.is_timestamped) if vk else False,
+        "segment_count": len(segments),
+        "extraction_error": vk.extraction_error if vk else None,
+        "source_type": vk.source_type if vk else None,
+        "segments": [
+            {
+                "id": seg.id,
+                "segment_index": seg.segment_index,
+                "start_seconds": seg.start_seconds,
+                "end_seconds": seg.end_seconds,
+                "title": seg.title,
+                "concepts": seg.concepts or [],
+                "important_points": seg.important_points or [],
+                "terminology": seg.terminology or {},
+                "source_evidence": seg.source_evidence,
+                "is_timestamped": seg.is_timestamped,
+            }
+            for seg in segments
+        ],
+    }
+
+
+@router.get("/module/{module_id}/knowledge-status")
+def get_module_knowledge_status(
+    module_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    mod = db.query(Module).filter(Module.id == module_id).first()
+    if not mod:
+        raise HTTPException(status_code=404, detail=f"Module not found for module_id={module_id}")
+
+    CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
+
+    vk = db.query(VideoKnowledge).filter(VideoKnowledge.module_id == module_id).first()
+    segments = (
+        db.query(LessonKnowledgeSegment)
+        .filter(LessonKnowledgeSegment.video_knowledge_id == vk.id)
+        .order_by(LessonKnowledgeSegment.segment_index.asc())
+        .all()
+        if vk
+        else []
+    )
+    return _serialize_knowledge_status(mod.id, mod.course_id, vk, segments)
+
+
+@router.post("/module/{module_id}/reextract")
+def reextract_module_knowledge(
+    module_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    mod = db.query(Module).filter(Module.id == module_id).first()
+    if not mod:
+        raise HTTPException(status_code=404, detail=f"Module not found for module_id={module_id}")
+
+    CourseSecurityService.verify_course_entitlement(db, current_user, mod.course_id)
+
+    role_normalized = (current_user.role or "").strip().lower()
+    if role_normalized not in ("teacher", "admin", "instructor", "educator"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teacher or admin authorization required to re-extract lesson knowledge.",
+        )
+
+    if role_normalized != "admin":
+        course = db.query(Course).filter(Course.id == mod.course_id).first()
+        if not course or course.teacher_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You do not have permission to re-extract this course's module.",
+            )
+
+    vk = VideoKnowledgeService.extract_and_persist_for_module(
+        db=db,
+        course_id=mod.course_id,
+        module_id=mod.id,
+        video_url=mod.video_url,
+        title=mod.title or "",
+        description=mod.description or "",
+        transcript=mod.transcript,
+        duration_minutes=mod.duration_minutes,
+        force_reanalyze=True,
+    )
+    segments = (
+        db.query(LessonKnowledgeSegment)
+        .filter(LessonKnowledgeSegment.video_knowledge_id == vk.id)
+        .order_by(LessonKnowledgeSegment.segment_index.asc())
+        .all()
+        if vk
+        else []
+    )
+    return _serialize_knowledge_status(mod.id, mod.course_id, vk, segments)
+
 import time
 from jose import jwt, JWTError
 from app.core.config import settings
@@ -305,12 +456,14 @@ def get_protected_video_stream(
     module_id: int,
     st: Optional[str] = None,
     db: Session = Depends(get_db),
-    current_user: Optional[User] = Depends(get_current_user)
+    current_user: Optional[User] = Depends(get_optional_current_user)
 ):
     user_to_verify = current_user
     if not user_to_verify and st:
         try:
             payload = jwt.decode(st, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+            if payload.get("module_id") != module_id:
+                raise HTTPException(status_code=403, detail="Stream token is not valid for this module.")
             user_id = int(payload.get("sub"))
             user_to_verify = db.query(User).filter(User.id == user_id).first()
         except JWTError:

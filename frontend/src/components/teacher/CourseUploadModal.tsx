@@ -2,8 +2,16 @@ import React, { useState, useRef } from 'react';
 import { Upload, Video, FileText, Sparkles, CheckCircle2, AlertCircle, X, Film } from 'lucide-react';
 import { courseApi, videoApi } from '../../services/api';
 import { isYouTubeUrl, getYouTubeEmbedUrl } from '../../utils/video';
+import { useDialogA11y } from '../common/Modal';
 
 export const CourseUploadModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogA11y({
+    isOpen: true,
+    onClose,
+    containerRef: dialogRef,
+  });
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('AI & Machine Learning');
@@ -120,14 +128,33 @@ export const CourseUploadModal: React.FC<{ onClose: () => void }> = ({ onClose }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="glass-panel w-full max-w-xl rounded-2xl border border-cyan-500/30 p-6 space-y-5">
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="course-upload-modal-title"
+        tabIndex={-1}
+        className="glass-panel w-full max-w-xl rounded-2xl border border-cyan-500/30 p-6 space-y-5 outline-none"
+      >
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center space-x-2">
-            <Upload className="w-5 h-5 text-cyan-400" />
-            <h3 className="text-sm font-bold text-slate-100">Upload New Course Material</h3>
+            <Upload className="w-5 h-5 text-cyan-400" aria-hidden="true" />
+            <h3 id="course-upload-modal-title" className="text-sm font-bold text-slate-100">Upload New Course Material</h3>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white text-sm font-bold">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close course upload modal"
+            className="text-slate-400 hover:text-white text-sm font-bold"
+          >
+            ✕
+          </button>
         </div>
 
         {!isDone ? (
@@ -439,6 +466,9 @@ export const CourseUploadModal: React.FC<{ onClose: () => void }> = ({ onClose }
                 placeholder="Paste course transcript or lecture materials..."
                 className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
               />
+              <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
+                Tip: Including <span className="font-mono text-slate-300">[MM:SS]</span> timestamps (or using a YouTube URL with captions) enables automatic timestamped lesson segments for adaptive check-ins.
+              </p>
             </div>
 
             <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-800">

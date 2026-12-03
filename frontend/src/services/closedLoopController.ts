@@ -25,10 +25,20 @@ export interface LastInterventionRecord {
  *   - 60-second minimum cooldown to prevent spam
  *   - Preserves historical trigger context separate from live current attention
  */
+export type InterventionLifecycleState =
+  | 'IDLE'
+  | 'ELIGIBLE'
+  | 'REQUESTED'
+  | 'GENERATED'
+  | 'DISPLAYED'
+  | 'ANSWERED'
+  | 'SKIPPED'
+  | 'FAILED';
+
 export class ClosedLoopController {
   private listeners: InterventionListener[] = [];
   private lastTriggerTime: number = 0;
-  private minTriggerIntervalMs: number = 60000; // 60 seconds cooldown between interventions
+  private minTriggerIntervalMs: number = 300000; // 300 seconds cooldown between interventions
   private lastTelemetryTime: number = 0;
   private minTelemetryIntervalMs: number = 3000; // Throttle telemetry DB writes to max 1 per 3 seconds
 
@@ -36,49 +46,83 @@ export class ClosedLoopController {
   private activeInterventionId: string | null = null;
   private activeInterventionTime: number = 0;
   private outcomeTimerId: ReturnType<typeof setTimeout> | null = null;
+  private lifecycleState: InterventionLifecycleState = 'IDLE';
+  private isDestroyed: boolean = false;
+  private evaluationGeneration: number = 0;
 
   // Historical record of most recent intervention (for explainable UI)
   private lastInterventionRecord: LastInterventionRecord | null = null;
-  // Track consecutive ineffective quiz interventions (persisted across mounts/refreshes)
-  private consecutiveIneffectiveQuizzes: number = 0;
+  // Track delivered distraction quizzes in session (persisted across mounts/refreshes)
+  private deliveredQuizCount: number = 0;
   private currentCourseId: number = 1;
   private currentModuleId: number = 1;
 
   private getStorageKey(courseId?: number, moduleId?: number): string {
     const c = courseId ?? this.currentCourseId;
     const m = moduleId ?? this.currentModuleId;
-    return `eduflow_ineffective_interventions_c${c}_m${m}`;
+    return `eduflow_delivered_quizzes_c${c}_m${m}`;
   }
 
-  public getIneffectiveQuizCount(courseId?: number, moduleId?: number): number {
+  public getDeliveredQuizCount(courseId?: number, moduleId?: number): number {
     try {
       const key = this.getStorageKey(courseId, moduleId);
-      const val = localStorage.getItem(key);
+      const val = sessionStorage.getItem(key) || localStorage.getItem(key);
       if (val !== null) {
         const parsed = parseInt(val, 10);
         if (!isNaN(parsed)) return parsed;
       }
     } catch {}
-    return this.consecutiveIneffectiveQuizzes;
+    return this.deliveredQuizCount;
   }
 
-  public setIneffectiveQuizCount(count: number, courseId?: number, moduleId?: number) {
-    this.consecutiveIneffectiveQuizzes = count;
+  public setDeliveredQuizCount(count: number, courseId?: number, moduleId?: number) {
+    this.deliveredQuizCount = count;
     try {
       const key = this.getStorageKey(courseId, moduleId);
+      sessionStorage.setItem(key, String(count));
       localStorage.setItem(key, String(count));
     } catch {}
   }
 
+  public resetEscalationCounter(courseId?: number, moduleId?: number) {
+    this.setDeliveredQuizCount(0, courseId, moduleId);
+  }
+
+  // Backward compatibility aliases
+  public getIneffectiveQuizCount(courseId?: number, moduleId?: number): number {
+    return this.getDeliveredQuizCount(courseId, moduleId);
+  }
+
+  public setIneffectiveQuizCount(count: number, courseId?: number, moduleId?: number) {
+    this.setDeliveredQuizCount(count, courseId, moduleId);
+  }
+
   public resetIneffectiveCounter(courseId?: number, moduleId?: number) {
-    this.setIneffectiveQuizCount(0, courseId, moduleId);
+    this.resetEscalationCounter(courseId, moduleId);
   }
 
   public subscribe(listener: InterventionListener) {
+    this.isDestroyed = false;
     this.listeners.push(listener);
     return () => {
       this.listeners = this.listeners.filter((l) => l !== listener);
     };
+  }
+
+  public cleanup(): void {
+    this.isDestroyed = true;
+    this.evaluationGeneration++;
+    if (this.outcomeTimerId !== null) {
+      clearTimeout(this.outcomeTimerId);
+      this.outcomeTimerId = null;
+    }
+    this.activeInterventionId = null;
+    this.listeners = [];
+    learnerStateClassifier.resetObservationTimer();
+  }
+
+  public dispose(): void {
+    this.cleanup();
   }
 
   public async evaluateMetrics(
@@ -87,6 +131,15 @@ export class ClosedLoopController {
     videoTimestamp: number,
     metrics: AffectiveMetrics
   ) {
+    if (this.isDestroyed) return;
+    if (attentionMonitor.isSimulationActive()) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+
+    const gen = this.evaluationGeneration;
     const now = Date.now();
 
     this.currentCourseId = courseId;
@@ -94,7 +147,10 @@ export class ClosedLoopController {
 
     // Fetch live perceptual debug info
     const debug = attentionMonitor.getDebugInfo();
-    const isFaceDetected = debug.attentionScore > 0 || debug.eyeState !== 'OPEN';
+    const isFaceDetected =
+      debug.calibrationState !== 'NO_FACE' &&
+      metrics.primary_state !== 'INSUFFICIENT_DATA' &&
+      metrics.attention !== null;
     const headPose = attentionMonitor.getSmoothedPose ? attentionMonitor.getSmoothedPose() : { yaw: 0, pitch: 0, roll: 0 };
     const gazeDirection = attentionMonitor.getGazeDirection ? attentionMonitor.getGazeDirection() : 'CENTER';
 
@@ -107,6 +163,20 @@ export class ClosedLoopController {
       headPose.yaw,
       headPose.pitch
     );
+
+    // Exclude unavailable observations from backend telemetry and local intervention triggers.
+    // Missing webcam/face-loss must never be converted to 0.0 or trigger false interventions.
+    if (
+      metrics.primary_state === 'INSUFFICIENT_DATA' ||
+      metrics.attention === null ||
+      metrics.confusion === null ||
+      metrics.boredom === null ||
+      metrics.engagement === null ||
+      metrics.distraction === null ||
+      metrics.cognitive_load === null
+    ) {
+      return;
+    }
 
     // Throttle HTTP POST calls unless 3 seconds passed
     if (now - this.lastTelemetryTime < this.minTelemetryIntervalMs) {
@@ -132,17 +202,21 @@ export class ClosedLoopController {
         engagement: metrics.engagement,
         distraction: metrics.distraction,
         cognitive_load: metrics.cognitive_load,
-        learner_state: (metrics.primary_state && metrics.primary_state !== 'INSUFFICIENT_DATA') ? metrics.primary_state : stateInfo.state,
+        learner_state: stateInfo.state,
         eye_state: debug.eyeState,
         blink_count: debug.blinkCount,
         recent_quiz_score: stateInfo.context.recentQuizScore ?? undefined,
       });
 
+      if (this.isDestroyed || gen !== this.evaluationGeneration) {
+        return;
+      }
+
       if (intervention.action_required && (now - this.lastTriggerTime > this.minTriggerIntervalMs)) {
         this.lastTriggerTime = now;
 
-        const ineffectiveCount = this.getIneffectiveQuizCount(courseId, moduleId);
-        const shouldEscalateToActivity = ineffectiveCount >= 3;
+        const deliveredCount = this.getDeliveredQuizCount(courseId, moduleId);
+        const shouldEscalateToActivity = deliveredCount >= 3;
 
         let itype = intervention.intervention_type || 'MICRO_QUIZ';
         let msg = intervention.message;
@@ -156,17 +230,14 @@ export class ClosedLoopController {
         const interventionId = (intervention as any).intervention_id || `INT-${Date.now().toString().slice(-6)}`;
         this.activeInterventionId = interventionId;
         this.activeInterventionTime = now;
+        this.lifecycleState = 'DISPLAYED';
 
         // Record historical trigger context
         this.lastInterventionRecord = {
           interventionId,
           type: itype,
           triggerReason: shouldEscalateToActivity
-            ? 'Level 2 Escalation (3 Ineffective Quizzes)'
-            : metrics.primary_state === 'CONFUSION'
-            ? 'Concept Confusion Check'
-            : metrics.primary_state === 'BOREDOM'
-            ? 'Boredom Reset'
+            ? 'Level 2 Escalation (3 Delivered Quizzes)'
             : stateInfo.context.offTaskLikelihood === 'HIGH'
             ? 'Sustained Off-Task Behaviour'
             : stateInfo.context.knowledgeState === 'NEEDS_SUPPORT'
@@ -195,13 +266,13 @@ export class ClosedLoopController {
         this.notify(intervention);
       }
     } catch (err) {
-      // Fallback: trigger local intervention if sustained disengagement confirmed and cooldown met
-      const isDistracted = (stateInfo.context.offTaskLikelihood === 'HIGH' && stateInfo.context.offTaskDurationMs >= 5000) || metrics.primary_state === 'DISTRACTION';
-      const isConfused = metrics.primary_state === 'CONFUSION' && metrics.confusion >= 0.50;
-      const isBored = metrics.primary_state === 'BOREDOM' && metrics.boredom >= 0.50;
-
+      if (this.isDestroyed || gen !== this.evaluationGeneration) {
+        return;
+      }
+      // Fallback: only trigger local intervention if sustained disengagement confirmed and cooldown met
       if (
-        (isDistracted || isConfused || isBored) &&
+        stateInfo.context.offTaskLikelihood === 'HIGH' &&
+        stateInfo.context.offTaskDurationMs >= 4000 &&
         (now - this.lastTriggerTime > this.minTriggerIntervalMs) &&
         !this.activeInterventionId
       ) {
@@ -209,29 +280,21 @@ export class ClosedLoopController {
         const interventionId = `INT-LOC-${Date.now().toString().slice(-6)}`;
         this.activeInterventionId = interventionId;
 
-        const isAttentionActivity = isBored || this.consecutiveIneffectiveQuizzes >= 3;
+        const deliveredCount = this.getDeliveredQuizCount(courseId, moduleId);
+        const isAttentionActivity = deliveredCount >= 3;
         const itype = isAttentionActivity ? 'ATTENTION_ACTIVITY' : 'MICRO_QUIZ';
+        this.lifecycleState = 'DISPLAYED';
 
         this.lastInterventionRecord = {
           interventionId,
           type: itype,
-          triggerReason: isBored
-            ? 'Boredom Reset'
-            : isConfused
-            ? 'Concept Confusion Check'
-            : isAttentionActivity
-            ? 'Level 2 Escalation (3 Ineffective Quizzes)'
-            : 'Sustained Off-Task Behaviour (5s+)',
+          triggerReason: isAttentionActivity ? 'Level 2 Escalation (3 Delivered Quizzes)' : 'Sustained Off-Task Behaviour (4s+)',
           triggerScore: Math.round(metrics.attention * 100),
           triggerTimestamp: now,
           resolved: false,
         };
 
-        const msg = isBored
-          ? "Feeling a bit sluggish? Let's take a quick focus challenge to reset your attention!"
-          : isConfused
-          ? "Looks like this concept might need reinforcement. Try this quick adaptive quiz to test your understanding!"
-          : isAttentionActivity
+        const msg = isAttentionActivity
           ? "Let's switch it up for a moment. Ready for a quick focus challenge?"
           : 'Sustained off-task indicators observed. A quick interactive quiz can help re-engage!';
 
@@ -262,7 +325,7 @@ export class ClosedLoopController {
     const interventionId = this.activeInterventionId;
     const lastType = this.lastInterventionRecord?.type || '';
     this.activeInterventionId = null;
-    this.lastTriggerTime = Date.now(); // Start 60s cooldown immediately
+    this.lastTriggerTime = Date.now(); // Start cooldown immediately
 
     // Reset temporal observation state so noisy frames right after dismissal don't re-trigger
     learnerStateClassifier.resetObservationTimer();
@@ -280,20 +343,16 @@ export class ClosedLoopController {
     const currentState = learnerStateClassifier.getCurrentState();
     const postAtt = Math.max(0, Math.min(1, debug.attentionScore / 100));
 
-    // Track ineffective interventions based on quiz performance and post-intervention engagement
+    // Track genuinely delivered quiz interventions in session
     if (lastType === 'ATTENTION_ACTIVITY') {
-      // Completed Attention Activity: reset escalation counter
-      this.resetIneffectiveCounter();
+      // Completed/dismissed attention activity: reset escalation counter cleanly
+      this.resetEscalationCounter(this.currentCourseId, this.currentModuleId);
+      this.lifecycleState = options?.dismissed ? 'SKIPPED' : 'ANSWERED';
     } else if (lastType.includes('QUIZ')) {
-      const isQuizPoor = options?.quizScore !== undefined && options.quizScore !== null && options.quizScore < 50;
-      const isQuizPassed = options?.quizScore !== undefined && options.quizScore !== null && options.quizScore >= 50;
-
-      if (isQuizPoor || options?.dismissed) {
-        const nextCount = this.getIneffectiveQuizCount() + 1;
-        this.setIneffectiveQuizCount(nextCount);
-      } else if (isQuizPassed) {
-        this.resetIneffectiveCounter();
-      }
+      // Increment delivered quiz count upon genuine delivery & completion/skip
+      const nextCount = this.getDeliveredQuizCount(this.currentCourseId, this.currentModuleId) + 1;
+      this.setDeliveredQuizCount(nextCount, this.currentCourseId, this.currentModuleId);
+      this.lifecycleState = options?.dismissed ? 'SKIPPED' : 'ANSWERED';
     }
 
     try {
@@ -340,9 +399,43 @@ export class ClosedLoopController {
     return this.lastInterventionRecord;
   }
 
+  public getLifecycleState(): InterventionLifecycleState {
+    return this.lifecycleState;
+  }
+
+  public setLifecycleState(state: InterventionLifecycleState): void {
+    this.lifecycleState = state;
+  }
+
+  public getDiagnostics() {
+    const debug = attentionMonitor.getDebugInfo();
+    const state = learnerStateClassifier.getCurrentState();
+    return {
+      timestamp: Date.now(),
+      lifecycleState: this.lifecycleState,
+      activeInterventionId: this.activeInterventionId,
+      deliveredQuizCount: this.getDeliveredQuizCount(this.currentCourseId, this.currentModuleId),
+      escalationStatus: this.getDeliveredQuizCount(this.currentCourseId, this.currentModuleId) >= 3 ? 'ESCALATE_TO_ACTIVITY' : 'QUIZ_INTERVENTION',
+      cooldownRemainingMs: Math.max(0, this.minTriggerIntervalMs - (Date.now() - this.lastTriggerTime)),
+      lastInterventionRecord: this.lastInterventionRecord,
+      attentionScore: debug.attentionScore,
+      learnerState: state,
+      probableDistractionDurationMs: debug.probableDistractionDurationMs,
+      isProbableOffscreenDistraction: debug.isProbableOffscreenDistraction,
+      gazeScore: debug.gazeScore,
+      headPoseScore: debug.headPoseScore,
+      courseId: this.currentCourseId,
+      moduleId: this.currentModuleId,
+    };
+  }
+
   private notify(intervention: ClosedLoopIntervention) {
     this.listeners.forEach((listener) => listener(intervention));
   }
 }
 
 export const closedLoopController = new ClosedLoopController();
+
+if (typeof window !== 'undefined') {
+  (window as any).__EDUFLOW_DIAGNOSTICS__ = () => closedLoopController.getDiagnostics();
+}

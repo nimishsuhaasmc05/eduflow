@@ -1,938 +1,1196 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import confetti from 'canvas-confetti';
-import { quizApi } from '../../services/api';
-import { useAuth } from '../../context/AuthContext';
-import { learnerStateClassifier } from '../../services/learnerStateClassifier';
-import { closedLoopController } from '../../services/closedLoopController';
-import { findRelevantDiagram, DiagramData } from '../../utils/quizVisuals';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { motion, useReducedMotion } from 'framer-motion';
+import {
+  Sparkles, Lightbulb, CheckCircle2, XCircle, ArrowRight,
+  HelpCircle, X, BookOpen, Compass, Rocket,
+  Smile, Meh, Flame
+} from 'lucide-react';
+import { quizApi, adaptiveApi } from '../../services/api';
+import {
+  AdaptiveCheckinQuestion,
+  AdaptiveCheckinCompleteResponse,
+  AdaptiveSupportContent,
+} from '../../types';
 import { quizPrefetchService, computeClientQuestionHash } from '../../services/quizPrefetchService';
-import { Sparkles, CheckCircle2, XCircle, BookOpen, Loader2, Image as ImageIcon, CornerDownLeft, Clock, ArrowRight, HelpCircle } from 'lucide-react';
+import { closedLoopController } from '../../services/closedLoopController';
+import { useDialogA11y } from '../common/Modal';
+import {
+  getQuizHumorFeedback,
+  getQuizHumorSetting,
+  setQuizHumorSetting,
+  QuizHumorFeedback,
+  QuizHumorMode
+} from '../../utils/quizFeedback';
 
-export interface QuizOptionItem {
-  text: string;
-  image_url?: string;
-  label?: string;
+export interface EngagingElement {
+  type?: 'fun_fact' | 'surprising_application' | 'mini_riddle' | string;
+  title: string;
+  content: string;
 }
 
 export interface QuizQuestionItem {
-  id: string | number;
-  question_hash?: string;
-  topic: string;
-  text: string;
-  options: (string | QuizOptionItem)[];
-  correct: number;
+  id?: string;
+  question: string;
+  options: string[];
+  correct_answer: number;
   explanation: string;
-  hint?: string;
-  image_required?: boolean;
-  image_optional?: boolean;
-  image_reference?: string;
-  image_url?: string;
-  diagram_svg?: string;
+  engaging_element?: EngagingElement;
   timestamp_reference?: string;
   timestamp_seconds?: number;
 }
 
-interface AdaptiveQuizModalProps {
-  onClose: () => void;
+export interface AITutorSupportContext {
+  actionId?: string;
+  actionLabel?: string;
+  supportContent?: AdaptiveSupportContent | null;
+  playbackPositionSeconds?: number;
+}
+
+export interface AdaptiveQuizModalProps {
   courseId?: number;
   moduleId?: number;
   topic?: string;
-  onOpenAITutor?: (weakTopic?: string) => void;
+  onClose: () => void;
   onNavigateToTopic?: (topic: string, timestampSeconds?: number) => void;
+  onOpenAITutor?: (topic: string, supportContext?: AITutorSupportContext) => void;
+  checkinSessionId?: string;
+  checkinQuestions?: AdaptiveCheckinQuestion[];
+  onCheckinCompleted?: () => void;
+  playbackPositionSeconds?: number;
 }
 
-const getDefaultQuestionsForTopic = (topic: string): QuizQuestionItem[] => {
-  const t = (topic || "").toLowerCase();
+const SUPPORT_ACTION_PILLS = [
+  { id: 'show_example', label: 'Show Example' },
+  { id: 'explain_differently', label: 'Explain Differently' },
+  { id: 'break_into_steps', label: 'Break Into Steps' },
+  { id: 'summarize', label: 'Summarize' },
+  { id: 'practice_question', label: 'Practice Question' },
+] as const;
 
-  if (t.includes("intro") || t.includes("algorithm") || t.includes("module 1")) {
-    return [
-      {
-        id: 1,
-        topic: "Algorithmic Problem Solving",
-        text: "SCENARIO: A food-delivery application needs to calculate an optimal delivery route. What fundamental property makes an algorithm suitable for solving this problem?",
-        options: [
-          "It provides an unambiguous, finite sequence of computational steps guaranteed to terminate with a valid solution",
-          "It randomly guesses routes until a human driver manually takes over navigation",
-          "It requires unbounded computation time to simulate infinite possible world states",
-          "It executes arbitrary operations without using computer memory or instructions"
-        ],
-        correct: 0,
-        explanation: "An algorithm is a formal, finite sequence of well-defined computational instructions that transforms inputs into the correct output.",
-        hint: "Consider the requirements of determinism, finiteness, and clear step-by-step logic.",
-        image_required: false,
-        timestamp_reference: "02:15",
-        timestamp_seconds: 135
-      },
-      {
-        id: 2,
-        topic: "Asymptotic Complexity",
-        text: "What does Big-O asymptotic notation primarily quantify in algorithm analysis?",
-        options: [
-          "The upper bound on how runtime or memory requirements scale as the input size n approaches infinity",
-          "The exact number of CPU clock cycles required on a specific physical machine",
-          "The byte size of the compiled binary executable on disk",
-          "The latency of the physical network connection between client and database"
-        ],
-        correct: 0,
-        explanation: "Big-O characterizes the asymptotic upper bound of resource consumption as the problem size scales arbitrarily large.",
-        hint: "Think about input scaling (n) rather than hardware-dependent clock measurements.",
-        image_required: false,
-        timestamp_reference: "04:45",
-        timestamp_seconds: 285
-      },
-      {
-        id: 3,
-        topic: "Algorithmic Correctness",
-        text: "Why is algorithmic correctness established prior to applying performance optimizations?",
-        options: [
-          "An algorithm that executes rapidly but produces incorrect output has zero computational utility",
-          "Compilers automatically refuse to build code that hasn't been mathematically proven",
-          "Optimized algorithms are forbidden from using conditional branching logic",
-          "Modern processors degrade clock frequencies when running unoptimized procedures"
-        ],
-        correct: 0,
-        explanation: "Correctness is paramount; fast execution is meaningless if the computed output violates problem constraints.",
-        hint: "Consider the real-world value of a fast result versus an accurate result.",
-        image_required: false,
-        timestamp_reference: "07:10",
-        timestamp_seconds: 430
-      }
-    ];
-  }
-
-  if (t.includes("search") || t.includes("binary") || t.includes("tree")) {
-    return [
-      {
-        id: 1,
-        topic: "Binary Search Tree",
-        text: "SCENARIO: In the Binary Search Tree diagram shown below, where should a new key '35' be inserted relative to root node 50 and node 30?",
-        options: [
-          "In the left subtree of 50, as the right child of node 30",
-          "In the right subtree of 50, as the left child of node 70",
-          "Replacing the root node 50 directly",
-          "As the left child of node 20"
-        ],
-        correct: 0,
-        explanation: "In a BST, keys less than 50 go left; since 35 > 30, it belongs in the right subtree of node 30.",
-        hint: "Compare 35 with root 50, then compare 35 with child node 30.",
-        image_required: true,
-        timestamp_reference: "05:40",
-        timestamp_seconds: 340
-      },
-      {
-        id: 2,
-        topic: "Binary Search Prerequisite",
-        text: "What essential precondition must be satisfied before applying Binary Search to a collection?",
-        options: [
-          "The collection elements must be arranged in sorted monotonic order",
-          "The collection must contain an even number of elements",
-          "All elements must be stored in a linked list rather than an array",
-          "The elements must all be positive integer values"
-        ],
-        correct: 0,
-        explanation: "Binary Search depends on monotonic sorted order so comparing the target with the middle element eliminates half the remaining search space.",
-        hint: "How does the algorithm safely eliminate half the candidates in each step?",
-        image_required: false,
-        timestamp_reference: "08:15",
-        timestamp_seconds: 495
-      },
-      {
-        id: 3,
-        topic: "Binary Search Complexity",
-        text: "What is the worst-case time complexity of Binary Search on a sorted array of n elements?",
-        options: [
-          "O(log n) logarithmic time",
-          "O(n) linear time",
-          "O(n log n) linearithmic time",
-          "O(1) constant time"
-        ],
-        correct: 0,
-        explanation: "Because the search interval is halved at each comparison, the maximum iterations is log2(n), yielding O(log n) time complexity.",
-        hint: "How many times can you divide n by 2 before reaching 1?",
-        image_required: false,
-        timestamp_reference: "11:20",
-        timestamp_seconds: 680
-      }
-    ];
-  }
-
-  if (t.includes("sort") || t.includes("merge")) {
-    return [
-      {
-        id: 1,
-        topic: "Divide and Conquer Recursion",
-        text: "Observe the Merge Sort recursion tree below. How does the 'Divide' step operate before merging elements back together?",
-        options: [
-          "It recursively splits the array into two halves until single-element subproblems remain",
-          "It randomly swaps adjacent elements until no inversions remain",
-          "It scans for the global maximum and moves it to the end",
-          "It discards half of the elements entirely without sorting them"
-        ],
-        correct: 0,
-        explanation: "Merge sort recursively divides the problem into subproblems of size N/2 until base case arrays of size 1 are reached.",
-        hint: "Focus on the recursive bisection of the input array.",
-        image_required: true,
-        timestamp_reference: "12:10",
-        timestamp_seconds: 730
-      },
-      {
-        id: 2,
-        topic: "Merge Sort Complexity",
-        text: "What is the guaranteed worst-case time complexity of standard Merge Sort on an array of size n?",
-        options: [
-          "O(n log n) linearithmic time",
-          "O(n^2) quadratic time",
-          "O(n) linear time",
-          "O(1) constant time"
-        ],
-        correct: 0,
-        explanation: "Merge Sort divides in O(log n) levels and takes O(n) work per level to merge, guaranteeing O(n log n) in all cases.",
-        hint: "Recall the depth of the recursion tree multiplied by the linear merge step.",
-        image_required: false,
-        timestamp_reference: "14:30",
-        timestamp_seconds: 870
-      },
-      {
-        id: 3,
-        topic: "Merge Step Auxiliary Space",
-        text: "What is the auxiliary memory complexity required by standard Merge Sort during the merge phase?",
-        options: [
-          "O(n) auxiliary buffer space to hold temporary merged elements",
-          "O(1) in-place auxiliary space",
-          "O(n^2) auxiliary space",
-          "O(log n) without external arrays"
-        ],
-        correct: 0,
-        explanation: "Standard Merge Sort allocates a temporary array of size n to merge two sorted halves before copying back.",
-        hint: "Where are the sorted elements placed during the merge comparison?",
-        image_required: false,
-        timestamp_reference: "16:05",
-        timestamp_seconds: 965
-      }
-    ];
-  }
-
-  if (t.includes("list") || t.includes("pointer") || t.includes("linked")) {
-    return [
-      {
-        id: 1,
-        topic: "Linked List Structure",
-        text: "Examine the Linked List diagram below. What does the final node point to in a standard singly linked list?",
-        options: [
-          "NULL (indicating the end of the sequence)",
-          "The head node (circular pointer)",
-          "A random unallocated memory address",
-          "The previous node's data field"
-        ],
-        correct: 0,
-        explanation: "In a singly linked list, the tail node's next pointer points to NULL to signify the termination of the chain.",
-        hint: "Look at the terminal pointer at the end of the chain.",
-        image_required: true,
-        timestamp_reference: "08:30",
-        timestamp_seconds: 510
-      },
-      {
-        id: 2,
-        topic: "Pointer-Based Node Allocation",
-        text: "How do nodes in a linked list differ from elements in a contiguous array regarding memory layout?",
-        options: [
-          "Nodes can be scattered non-contiguously in heap memory connected via explicit pointer addresses",
-          "Nodes must always reside in strictly adjacent memory addresses",
-          "Nodes require less memory per element than simple primitive arrays",
-          "Nodes cannot store custom structured data types"
-        ],
-        correct: 0,
-        explanation: "Linked list nodes reside wherever heap memory is available and maintain sequential order strictly via pointer references.",
-        hint: "Think about dynamic heap allocation vs contiguous static blocks.",
-        image_required: false,
-        timestamp_reference: "10:15",
-        timestamp_seconds: 615
-      },
-      {
-        id: 3,
-        topic: "Linked List Head Insertion",
-        text: "What is the time complexity of inserting a new element at the head of a singly linked list?",
-        options: [
-          "O(1) constant time",
-          "O(n) linear time",
-          "O(log n) logarithmic time",
-          "O(n^2) quadratic time"
-        ],
-        correct: 0,
-        explanation: "Inserting at the head simply creates the node, links its next pointer to the current head, and updates the head reference in O(1) operations.",
-        hint: "Does inserting at the head require shifting the remaining nodes?",
-        image_required: false,
-        timestamp_reference: "12:50",
-        timestamp_seconds: 770
-      }
-    ];
-  }
-
-  // Default Course Fundamentals (3 Grounded Questions)
-  return [
-    {
-      id: 1,
-      topic: "Core Concept & Method",
-      text: `What is the foundational principle taught in ${topic || "this module"}?`,
-      options: [
-        "Applying structured algorithmic steps to systematically solve computational problems",
-        "Memorizing programming keywords without analyzing complexity",
-        "Executing brute-force operations without evaluating efficiency",
-        "Relying solely on external libraries without understanding core principles"
-      ],
-      correct: 0,
-      explanation: "Understanding systematic problem-solving principles and complexity analysis is the primary educational goal.",
-      hint: "Focus on structured reasoning over raw memorization.",
-      image_required: false,
-      timestamp_reference: "01:00",
-      timestamp_seconds: 60
-    },
-    {
-      id: 2,
-      topic: "Efficiency & Scalability",
-      text: `How do we evaluate whether a solution in ${topic || "this module"} scales efficiently for large inputs?`,
-      options: [
-        "By analyzing the asymptotic growth rate of time and space complexity with respect to input size n",
-        "By measuring how many lines of source code were written in the editor",
-        "By running the code once on a high-end workstation",
-        "By checking if the code compiles without compiler warnings"
-      ],
-      correct: 0,
-      explanation: "Asymptotic analysis gives machine-independent bounds on resource growth as inputs scale.",
-      hint: "Think about mathematical growth rates (Big-O).",
-      image_required: false,
-      timestamp_reference: "03:20",
-      timestamp_seconds: 200
-    },
-    {
-      id: 3,
-      topic: "Practical Application",
-      text: `When applying concepts from ${topic || "this module"} in real software systems, what is the key trade-off to consider?`,
-      options: [
-        "Balancing runtime speed, memory consumption, and implementation clarity according to system constraints",
-        "Always prioritizing code shortness over correctness and readability",
-        "Avoiding all built-in data structures regardless of requirements",
-        "Assuming infinite memory and zero network latency"
-      ],
-      correct: 0,
-      explanation: "Engineering involves evaluating space-time trade-offs and selecting the optimal data structures and algorithms for the problem constraints.",
-      hint: "Consider trade-offs between memory, CPU runtime, and maintainability.",
-      image_required: false,
-      timestamp_reference: "05:40",
-      timestamp_seconds: 340
-    }
-  ];
-};
-
-const parseRawQuestions = (rawQuestions: any[], currentTopic: string): QuizQuestionItem[] => {
-  const parsed: QuizQuestionItem[] = rawQuestions.slice(0, 3).map((q: any, idx: number) => {
-    const qHash = String(q.question_hash || q.question_id || q.id || computeClientQuestionHash(q.question || q.text || `Q_${idx}`, q.topic || currentTopic));
-    return {
-      id: qHash,
-      question_hash: qHash,
-      topic: q.topic || currentTopic || "Module Concept",
-      text: q.question || q.text || `Question ${idx + 1}`,
-      options: Array.isArray(q.options) && q.options.length >= 4 
-        ? q.options 
-        : ["Option A", "Option B", "Option C", "Option D"],
-      correct: q.correct_index !== undefined ? Number(q.correct_index) : (q.correct !== undefined ? Number(q.correct) : 0),
-      explanation: q.explanation || "Understanding this principle ensures algorithmic mastery.",
-      hint: q.hint || undefined,
-      image_required: Boolean(q.image_required),
-      image_optional: Boolean(q.image_optional),
-      image_reference: q.image_reference || undefined,
-      image_url: q.image_url || undefined,
-      diagram_svg: q.diagram_svg || undefined,
-      timestamp_reference: q.timestamp_reference || undefined,
-      timestamp_seconds: q.timestamp_seconds || undefined
-    };
-  });
-
-  if (parsed.length < 3) {
-    const defaults = getDefaultQuestionsForTopic(currentTopic);
-    while (parsed.length < 3 && defaults.length >= parsed.length + 1) {
-      parsed.push(defaults[parsed.length]);
-    }
-  }
-  return parsed.slice(0, 3);
+const formatSupportTimestamp = (seconds?: number | null): string => {
+  if (seconds === null || seconds === undefined || Number.isNaN(seconds)) return '';
+  const total = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
 };
 
 export const AdaptiveQuizModal: React.FC<AdaptiveQuizModalProps> = ({
-  onClose,
   courseId = 1,
   moduleId = 1,
-  topic = "Introduction to Algorithms",
+  topic = 'Algorithms and Data Structures',
+  onClose,
+  onNavigateToTopic,
   onOpenAITutor,
-  onNavigateToTopic
+  checkinSessionId,
+  checkinQuestions,
+  onCheckinCompleted,
+  playbackPositionSeconds,
 }) => {
-  const { user, updateUser } = useAuth();
-  
-  // Synchronous pre-check of background preloaded quiz
-  const preloaded = quizPrefetchService.getCachedQuiz(courseId, moduleId, topic);
-  const initialQuestions = preloaded ? parseRawQuestions(preloaded.questions, topic) : [];
-  
-  // Quiz Question Navigation State
-  const [questions, setQuestions] = useState<QuizQuestionItem[]>(initialQuestions);
-  const [currentIdx, setCurrentIdx] = useState<number>(0);
-  const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
-  const [userAnswers, setUserAnswers] = useState<(number | null)[]>([null, null, null]);
-  const [isCurrentAnswerSubmitted, setIsCurrentAnswerSubmitted] = useState<boolean>(false);
-  const [isCurrentCorrect, setIsCurrentCorrect] = useState<boolean>(false);
-  const [showHint, setShowHint] = useState<boolean>(false);
+  // Isolated 3-question optional adaptive check-in mode
+  const [checkinIdx, setCheckinIdx] = useState<number>(0);
+  const [checkinAnswers, setCheckinAnswers] = useState<Record<number, number | null>>({});
+  const [checkinSubmitting, setCheckinSubmitting] = useState<boolean>(false);
+  const [checkinResult, setCheckinResult] = useState<AdaptiveCheckinCompleteResponse | null>(null);
+  const [checkinError, setCheckinError] = useState<string | null>(null);
+  const [supportContent, setSupportContent] = useState<AdaptiveSupportContent | null>(null);
+  const [supportLoading, setSupportLoading] = useState<boolean>(false);
+  const [supportError, setSupportError] = useState<string | null>(null);
+  const [activeSupportActionId, setActiveSupportActionId] = useState<string | null>(null);
+  const [practiceSelectedOption, setPracticeSelectedOption] = useState<number | null>(null);
+  const [outcomeRecorded, setOutcomeRecorded] = useState<'completed' | 'dismissed' | null>(null);
+  const [outcomeBusy, setOutcomeBusy] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [question, setQuestion] = useState<QuizQuestionItem | null>(null);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [xpAwarded, setXpAwarded] = useState<boolean>(false);
+  const [humorFeedback, setHumorFeedback] = useState<QuizHumorFeedback | null>(null);
+  const [humorMode, setHumorMode] = useState<QuizHumorMode>(getQuizHumorSetting());
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const prefersReduced = useReducedMotion();
 
-  // Overall Quiz State
-  const [isLoading, setIsLoading] = useState<boolean>(initialQuestions.length === 0);
-  const [quizId, setQuizId] = useState<number>(preloaded?.quiz_id || 1);
-  const [isQuizComplete, setIsQuizComplete] = useState<boolean>(false);
-  const [scoreCount, setScoreCount] = useState<number>(0);
+  useDialogA11y({
+    isOpen: true,
+    onClose: () => {
+      if (checkinSessionId) {
+        if (onCheckinCompleted) onCheckinCompleted();
+        onClose();
+      } else {
+        if (!isSubmitted) {
+          closedLoopController.reportInterventionOutcome({ dismissed: true });
+        }
+        closedLoopController.resetInterventionCooldown();
+        onClose();
+      }
+    },
+    containerRef: dialogRef,
+  });
 
-  // Safe close handler that enforces the 60s cooldown and reports outcome
-  const handleSafeClose = useCallback(() => {
-    if (!isQuizComplete) {
-      // If student closed without completing all 3 questions, register ineffective attempt
-      closedLoopController.reportInterventionOutcome({ dismissed: true, quizScore: 0 });
-    }
-    closedLoopController.resetInterventionCooldown();
-    onClose();
-  }, [onClose, isQuizComplete]);
+  const cycleHumorMode = () => {
+    const nextMode: QuizHumorMode =
+      humorMode === 'enabled' ? 'reduced' : humorMode === 'reduced' ? 'disabled' : 'enabled';
+    setQuizHumorSetting(nextMode);
+    setHumorMode(nextMode);
+  };
 
-  // Fetch or resolve pre-generated 3-question adaptive micro-quiz
+  const seenStorageKey = `eduflow_seen_quiz_questions_c${courseId}_m${moduleId}`;
+
+  const getSeenHashes = (): string[] => {
+    try {
+      const stored = localStorage.getItem(seenStorageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return quizPrefetchService.getSeenQuestionIds(courseId, moduleId);
+  };
+
+  const markHashSeen = (hash: string) => {
+    try {
+      const current = getSeenHashes();
+      if (!current.includes(hash)) {
+        current.push(hash);
+        localStorage.setItem(seenStorageKey, JSON.stringify(current));
+        quizPrefetchService.markQuestionsAsSeen(courseId, moduleId, [hash]);
+      }
+    } catch {}
+  };
+
+  // Load 1 short, easy question with engaging element (formal micro-quiz mode only)
   useEffect(() => {
-    let isMounted = true;
-    const tModalMounted = performance.now();
-    const t0 = (window as any).__ADAPTIVE_TRIGGER_T0__ || (tModalMounted - 50);
-
-    console.log(`[Adaptive] T2: Modal mounted & visible at ${(tModalMounted - t0).toFixed(1)}ms after trigger`);
-
-    // Case 1: Already in memory from background prefetch
-    if (initialQuestions.length === 3) {
-      const tQ1Visible = performance.now();
-      console.log(`[Adaptive] T3: Question 1 visible at ${(tQ1Visible - t0).toFixed(1)}ms after trigger [ZERO LATENCY PRELOAD]`);
-      console.log(`[Adaptive] Measured Latency: Detection → Modal: ${(tModalMounted - t0).toFixed(1)}ms | Modal → Question: ${(tQ1Visible - tModalMounted).toFixed(1)}ms | Detection → Question: ${(tQ1Visible - t0).toFixed(1)}ms`);
+    if (checkinSessionId) {
+      setLoading(false);
       return;
     }
+    let isMounted = true;
+    closedLoopController.setLifecycleState('DISPLAYED');
 
-    // Case 2: Asynchronously retrieve prefetch or generate
-    const loadQuiz = async () => {
+    const loadQuestion = async () => {
+      setLoading(true);
+      setError(null);
+      const seen = getSeenHashes();
+
+      // 1. Check prefetch cache first — strictly select UNSEEN candidate only
+      const cached = quizPrefetchService.getCachedQuiz(courseId, moduleId, topic);
+      if (cached && Array.isArray(cached.questions) && cached.questions.length > 0) {
+        const candidate = cached.questions.find((q) => {
+          const hash = String(q.id || q.question_hash || computeClientQuestionHash(q.question, topic));
+          return !seen.includes(hash);
+        });
+
+        if (candidate && isMounted) {
+          const qHash = String(candidate.id || candidate.question_hash || computeClientQuestionHash(candidate.question, topic));
+          const cIdx = typeof candidate.correct_answer === 'number'
+            ? candidate.correct_answer
+            : (typeof candidate.correct_index === 'number'
+              ? candidate.correct_index
+              : (typeof candidate.correct_option_index === 'number'
+                ? candidate.correct_option_index
+                : (typeof candidate.correct === 'number' ? candidate.correct : 0)));
+          candidate.id = qHash;
+          candidate.correct_answer = cIdx;
+          setQuestion(candidate);
+          setLoading(false);
+          return;
+        }
+      }
+
+      // 2. Fetch fresh question from backend with excluded hashes
       try {
-        const payload = await quizPrefetchService.prefetchQuizForContext(courseId, moduleId, topic);
-        if (isMounted && payload && Array.isArray(payload.questions) && payload.questions.length > 0) {
-          setQuizId(payload.quiz_id || 1);
-          const parsed = parseRawQuestions(payload.questions, topic);
-          setQuestions(parsed);
-          setIsLoading(false);
+        const res = await quizApi.generate({
+          course_id: courseId,
+          module_id: moduleId,
+          topic: topic,
+          num_questions: 1,
+          exclude_question_ids: seen,
+        });
 
-          const tQ1Visible = performance.now();
-          console.log(`[Adaptive] T3: Question 1 visible at ${(tQ1Visible - t0).toFixed(1)}ms after trigger [ASYNC PRELOAD RESOLVED]`);
-          console.log(`[Adaptive] Measured Latency: Detection → Modal: ${(tModalMounted - t0).toFixed(1)}ms | Modal → Question: ${(tQ1Visible - tModalMounted).toFixed(1)}ms | Detection → Question: ${(tQ1Visible - t0).toFixed(1)}ms`);
+        if (isMounted && res && Array.isArray(res.questions) && res.questions.length > 0) {
+          // Find question not in seen list, or first available if pool is fresh
+          const q = res.questions.find((item: any) => {
+            const h = String(item.id || item.question_hash || computeClientQuestionHash(item.question, topic));
+            return !seen.includes(h);
+          }) || res.questions[0];
+
+          const qHash = String(q.id || q.question_hash || computeClientQuestionHash(q.question, topic));
+          const cIdx = typeof q.correct_answer === 'number'
+            ? q.correct_answer
+            : (typeof q.correct_index === 'number'
+              ? q.correct_index
+              : (typeof q.correct_option_index === 'number'
+                ? q.correct_option_index
+                : (typeof q.correct === 'number' ? q.correct : 0)));
+
+          q.id = qHash;
+          q.correct_answer = cIdx;
+          if (res.quiz_id) {
+            (q as any).quiz_id = res.quiz_id;
+          }
+          setQuestion(q);
+          setLoading(false);
           return;
         }
       } catch (err) {
-        console.warn("[Adaptive] Quiz prefetch exception, applying contextual lesson fallback:", err);
+        console.warn('[AdaptiveQuiz] API error, using contextual fallback question:', err);
       }
 
+      // 3. Fallback question if network failed
       if (isMounted) {
-        setQuestions(getDefaultQuestionsForTopic(topic).slice(0, 3));
-        setIsLoading(false);
-        const tQ1Visible = performance.now();
-        console.log(`[Adaptive] T3: Question 1 visible at ${(tQ1Visible - t0).toFixed(1)}ms [FALLBACK]`);
+        const fallbackQ: QuizQuestionItem = {
+          id: computeClientQuestionHash(`What is the primary goal of ${topic}?`, topic),
+          question: `In the context of ${topic}, what is the main goal of designing an efficient solution?`,
+          options: [
+            'Minimizing time and memory complexity for better performance',
+            'Using the longest possible code syntax',
+            'Running code without checking edge cases',
+            'Printing logs after every single operation',
+          ],
+          correct_answer: 0,
+          explanation: 'Efficiency in algorithms is primarily evaluated by time and space complexity, allowing solutions to scale seamlessly.',
+          engaging_element: {
+            type: 'surprising_application',
+            title: '⚡ Real-World Impact',
+            content: 'Modern search engines use optimized binary search trees to query billions of web pages in less than 50 milliseconds!',
+          },
+        };
+        setQuestion(fallbackQ);
+        setLoading(false);
       }
     };
 
-    loadQuiz();
+    loadQuestion();
     return () => {
       isMounted = false;
     };
-  }, [courseId, moduleId, topic, initialQuestions.length]);
+  }, [courseId, moduleId, topic, checkinSessionId]);
 
-  const currentQuestion = questions[currentIdx];
-  const totalQuestions = questions.length || 3;
-
-  const handleSelectOption = (optionIdx: number) => {
-    if (isCurrentAnswerSubmitted) return;
-    setSelectedAnswer(optionIdx);
-  };
-
-  // Submit Answer for the CURRENT question
-  const handleSubmitCurrentAnswer = () => {
-    if (selectedAnswer === null || !currentQuestion || isCurrentAnswerSubmitted) return;
-
-    const correct = selectedAnswer === currentQuestion.correct;
-    setIsCurrentCorrect(correct);
-    setIsCurrentAnswerSubmitted(true);
-
-    const updatedAnswers = [...userAnswers];
-    updatedAnswers[currentIdx] = selectedAnswer;
-    setUserAnswers(updatedAnswers);
-
-    if (correct) {
-      setScoreCount(prev => prev + 1);
-      confetti({
-        particleCount: 40,
-        spread: 60,
-        origin: { y: 0.6 }
-      });
-    }
-  };
-
-  // Move to next question or complete quiz
-  const handleProceedNext = async () => {
-    if (currentIdx < totalQuestions - 1) {
-      setCurrentIdx(prev => prev + 1);
-      setSelectedAnswer(null);
-      setIsCurrentAnswerSubmitted(false);
-      setIsCurrentCorrect(false);
-      setShowHint(false);
-    } else {
-      // Completed all 3 questions -> Final Summary
-      setIsQuizComplete(true);
-
-      // Mark these 3 questions as seen so they never repeat in subsequent interventions
-      const completedQuestionIds = questions.map((q, idx) => 
-        String(q.id || computeClientQuestionHash(q.text, q.topic || topic))
+  const loadSupportContent = async (actionId: string) => {
+    if (!checkinSessionId) return;
+    setActiveSupportActionId(actionId);
+    setSupportLoading(true);
+    setSupportError(null);
+    setPracticeSelectedOption(null);
+    try {
+      const res = await adaptiveApi.getSupportContent(checkinSessionId, actionId, playbackPositionSeconds);
+      setSupportContent(res);
+    } catch (err: any) {
+      setSupportError(
+        err?.response?.data?.detail ||
+          'Unable to load tailored lesson support right now. You can retry or continue in AI Tutor.'
       );
-      quizPrefetchService.markQuestionsAsSeen(courseId, moduleId, completedQuestionIds);
-
-      // Proactively prefetch next unique batch in the background
-      quizPrefetchService.prefetchQuizForContext(courseId, moduleId, topic, true);
-
-      const finalScoreCount = userAnswers.reduce<number>((acc, ans, idx) => {
-        if (ans !== null && questions[idx] && ans === questions[idx].correct) {
-          return acc + 1;
-        }
-        return acc;
-      }, 0);
-
-      const scorePercent = Math.round((finalScoreCount / totalQuestions) * 100);
-      learnerStateClassifier.setRecentQuizScore(scorePercent);
-      closedLoopController.reportInterventionOutcome({ quizScore: scorePercent });
-
-      const finalAnswersClean = userAnswers.map(a => (a !== null ? a : 0));
-      try {
-        const res = await quizApi.submit(quizId, finalAnswersClean);
-        if (user && res.xp_earned) {
-          updateUser({ total_xp: (user.total_xp || 0) + res.xp_earned });
-        }
-      } catch (e) {
-        const xp = finalScoreCount * 15 + (finalScoreCount === 3 ? 15 : 0);
-        if (user) {
-          updateUser({ total_xp: (user.total_xp || 0) + xp });
-        }
-      }
+    } finally {
+      setSupportLoading(false);
     }
   };
 
-  // Keyboard navigation
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        handleSafeClose();
-        return;
-      }
+    const recommendedAction = checkinResult?.recommended_next_action;
+    if (!checkinSessionId || !recommendedAction || recommendedAction === 'continue_lesson') {
+      return;
+    }
+    loadSupportContent(recommendedAction);
+  }, [checkinSessionId, checkinResult?.session_id, checkinResult?.recommended_next_action]);
 
-      if (isLoading || isQuizComplete || !currentQuestion) return;
+  if (checkinSessionId) {
+    const qs = checkinQuestions || [];
+    const total = qs.length;
+    const currentQ = qs[checkinIdx];
+    const allHandled = total > 0 && qs.every((_, idx) => checkinAnswers[idx] !== undefined);
 
-      if (!isCurrentAnswerSubmitted) {
-        const optsCount = currentQuestion.options.length;
-
-        // Number keys 1-4
-        if (['1', '2', '3', '4'].includes(e.key)) {
-          const idx = parseInt(e.key, 10) - 1;
-          if (idx >= 0 && idx < optsCount) {
-            handleSelectOption(idx);
-          }
+    const handleSubmitCheckin = async () => {
+      if (checkinSubmitting) return;
+      setCheckinSubmitting(true);
+      setCheckinError(null);
+      try {
+        const ordered = qs.map((_, idx) => (checkinAnswers[idx] !== undefined ? checkinAnswers[idx] : null));
+        const res = await adaptiveApi.completeCheckin(checkinSessionId, ordered);
+        setCheckinResult(res);
+      } catch (err: any) {
+        const status = err?.response?.status;
+        if (status === 409) {
+          setCheckinError('This check-in session has expired or was already completed.');
+        } else {
+          setCheckinError(err?.response?.data?.detail || 'Unable to submit check-in. You can safely resume your video.');
         }
-
-        // Letter keys A-D / a-d
-        const lower = e.key.toLowerCase();
-        if (['a', 'b', 'c', 'd'].includes(lower)) {
-          const idx = lower.charCodeAt(0) - 97;
-          if (idx >= 0 && idx < optsCount) {
-            handleSelectOption(idx);
-          }
-        }
-
-        // Enter key to submit answer
-        if (e.key === 'Enter' && selectedAnswer !== null) {
-          handleSubmitCurrentAnswer();
-        }
-      } else {
-        // If already submitted, Enter key advances to Next Question
-        if (e.key === 'Enter') {
-          handleProceedNext();
-        }
+      } finally {
+        setCheckinSubmitting(false);
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentQuestion, selectedAnswer, isCurrentAnswerSubmitted, isQuizComplete, isLoading, handleSafeClose, currentIdx, totalQuestions, userAnswers]);
+    const handleSkipQuestion = () => {
+      setCheckinAnswers((prev) => ({ ...prev, [checkinIdx]: null }));
+      if (checkinIdx < total - 1) {
+        setCheckinIdx((i) => Math.min(total - 1, i + 1));
+      }
+    };
 
-  // Pedagogical diagram check
-  let activeDiagram: DiagramData | null = null;
-  if (currentQuestion) {
-    if (currentQuestion.diagram_svg) {
-      activeDiagram = {
-        id: 'custom',
-        title: currentQuestion.topic,
-        topic: currentQuestion.topic,
-        svg: currentQuestion.diagram_svg
-      };
-    } else {
-      activeDiagram = findRelevantDiagram(currentQuestion.text, currentQuestion.topic);
-    }
+    const handleFinishAndResume = () => {
+      if (onCheckinCompleted) onCheckinCompleted();
+      onClose();
+    };
+
+    const showSupportWorkspace = Boolean(
+      checkinResult?.recommended_next_action && checkinResult.recommended_next_action !== 'continue_lesson'
+    );
+    const resolvedActionId =
+      activeSupportActionId ||
+      supportContent?.action_id ||
+      checkinResult?.recommended_next_action ||
+      'explain_differently';
+    const jumpBackTimestampSeconds =
+      supportContent?.jump_back_timestamp_seconds ??
+      checkinResult?.next_action_details?.jump_back_timestamp_seconds ??
+      null;
+
+    const handleMarkSupportComplete = async () => {
+      if (!checkinSessionId || outcomeBusy || outcomeRecorded === 'completed') return;
+      setOutcomeBusy(true);
+      try {
+        await adaptiveApi.recordActionOutcome(checkinSessionId, resolvedActionId, 'completed');
+        setOutcomeRecorded('completed');
+      } catch {
+        // Non-blocking: still allow student to continue without penalty
+        setOutcomeRecorded('completed');
+      } finally {
+        setOutcomeBusy(false);
+      }
+    };
+
+    const handleDismissOrResume = async () => {
+      if (showSupportWorkspace && checkinSessionId && outcomeRecorded !== 'completed' && outcomeRecorded !== 'dismissed') {
+        try {
+          await adaptiveApi.recordActionOutcome(checkinSessionId, resolvedActionId, 'dismissed');
+          setOutcomeRecorded('dismissed');
+        } catch {
+          // Non-blocking
+        }
+      }
+      handleFinishAndResume();
+    };
+
+    const checkinModal = (
+      <motion.div
+        initial={prefersReduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: prefersReduced ? 0 : 0.18 }}
+        className="fixed inset-0 z-[100] bg-[#121413]/80 backdrop-blur-sm flex items-center justify-center p-4 font-sans overflow-y-auto"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) handleFinishAndResume();
+        }}
+      >
+        <motion.div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="adaptive-checkin-modal-title"
+          tabIndex={-1}
+          initial={prefersReduced ? false : { opacity: 0, scale: 0.96, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: prefersReduced ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-xl rounded-3xl bg-[#1C1F1D] border border-[#2C312E] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] ring-1 ring-inset ring-[#F4EBDD]/5 overflow-hidden text-[#FAF6EE] outline-none"
+        >
+          <div className="p-4 sm:p-5 border-b border-[#2C312E] flex items-center justify-between bg-[#242825]">
+            <div className="min-w-0">
+              <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#E6A65D]">
+                Optional Adaptive Check-In
+              </div>
+              <h3 id="adaptive-checkin-modal-title" className="font-display text-sm sm:text-base font-extrabold text-[#FAF6EE] truncate max-w-md">{topic}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={handleFinishAndResume}
+              className="p-1.5 rounded-xl text-[#A39B8E] hover:text-[#FAF6EE] hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6A65D]/50"
+              aria-label="Close check-in"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+            {checkinError ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-rose-300 text-xs leading-relaxed">
+                  {checkinError}
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleFinishAndResume}
+                    className="px-4 py-2 rounded-xl bg-[#E76F45] hover:bg-[#D45B32] text-[#FAF6EE] text-xs font-mono font-bold transition-colors interactive-btn"
+                  >
+                    Resume Video
+                  </button>
+                </div>
+              </div>
+            ) : total === 0 ? (
+              <div className="space-y-4 text-center py-4">
+                <p className="text-xs text-[#F4EBDD]/85">No check-in questions are available for this lesson right now.</p>
+                <button
+                  type="button"
+                  onClick={handleFinishAndResume}
+                  className="px-4 py-2 rounded-xl bg-[#E76F45] hover:bg-[#D45B32] text-[#FAF6EE] text-xs font-mono font-bold transition-colors interactive-btn"
+                >
+                  Resume Video
+                </button>
+              </div>
+            ) : checkinResult ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-950/30 border border-emerald-700/50 flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-mono font-bold text-emerald-300 uppercase">Check-In Complete</div>
+                    <p className="text-sm font-bold text-white mt-0.5">
+                      {checkinResult.score_percentage !== null && checkinResult.score_percentage !== undefined
+                        ? `Understanding check: ${checkinResult.correct_count} of ${checkinResult.graded_count ?? 1} answered (${checkinResult.score_percentage}%)`
+                        : 'Check-in recorded — skipped questions carry no penalty.'}
+                    </p>
+                    <p className="text-[11px] text-[#A39B8E] mt-1">
+                      Optional check-in only — formal grades and course mastery are unaffected.
+                    </p>
+                  </div>
+                  <CheckCircle2 className="w-7 h-7 text-emerald-400 shrink-0" />
+                </div>
+
+                {checkinResult.next_action_details && (
+                  <div className="p-3.5 rounded-xl bg-[#242825] border border-[#E6A65D]/40 space-y-1">
+                    <div className="text-[11px] font-mono font-bold uppercase text-[#E6A65D]">
+                      Recommended Next Step: {checkinResult.next_action_details.label}
+                    </div>
+                    <p className="text-xs text-[#F4EBDD]/90">{checkinResult.next_action_details.guidance}</p>
+                  </div>
+                )}
+
+                {showSupportWorkspace && (
+                  <div
+                    data-testid="recommended-support-workspace"
+                    className="p-4 rounded-xl bg-[#242825] border border-[#E6A65D]/40 space-y-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#E6A65D]">
+                          Recommended Support Workspace
+                        </div>
+                        <p className="text-[11px] text-[#A39B8E]">
+                          Switch support mode anytime — all practice here is ungraded.
+                        </p>
+                      </div>
+                      {outcomeRecorded === 'completed' && (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-mono font-bold">
+                          Support Completed
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Quick action switcher pills */}
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Support mode switcher">
+                      {SUPPORT_ACTION_PILLS.map((pill) => {
+                        const isActive = resolvedActionId === pill.id;
+                        return (
+                          <button
+                            key={pill.id}
+                            type="button"
+                            disabled={supportLoading}
+                            onClick={() => loadSupportContent(pill.id)}
+                            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-all disabled:opacity-50 ${
+                              isActive
+                                ? 'bg-[#E76F45] border-[#E76F45] text-white'
+                                : 'bg-[#1C1F1D] border-[#2C312E] text-[#F4EBDD]/85 hover:border-[#E6A65D]/60 hover:text-white'
+                            }`}
+                          >
+                            {pill.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {supportLoading ? (
+                      <div className="py-6 flex flex-col items-center justify-center space-y-2">
+                        <div className="w-6 h-6 rounded-full border-2 border-[#E6A65D] border-t-transparent animate-spin" />
+                        <p className="text-xs text-[#A39B8E] font-mono">Loading lesson-grounded support...</p>
+                      </div>
+                    ) : supportError ? (
+                      <div className="p-3 rounded-xl bg-[#1C1F1D] border border-amber-500/40 space-y-2">
+                        <p className="text-xs text-amber-200">{supportError}</p>
+                        <button
+                          type="button"
+                          onClick={() => loadSupportContent(resolvedActionId)}
+                          className="px-3 py-1 rounded-lg bg-[#E76F45] hover:bg-[#D45B32] text-white text-[11px] font-bold"
+                        >
+                          Retry Support
+                        </button>
+                      </div>
+                    ) : supportContent ? (
+                      <div className="space-y-3">
+                        {/* Section 1: Grounded in Lesson Transcript */}
+                        <div className="p-3 rounded-xl bg-[#1C1F1D] border border-[#2C312E] space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#E6A65D] flex items-center gap-1.5">
+                              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                              Grounded in Lesson Transcript
+                            </span>
+                            <span className="text-[10px] font-mono text-[#A39B8E]">
+                              {supportContent.transcript_grounded.grounding_mode}
+                            </span>
+                          </div>
+
+                          {supportContent.transcript_grounded.has_grounded_content &&
+                          supportContent.transcript_grounded.segments_used.length > 0 ? (
+                            <div className="space-y-2">
+                              {supportContent.transcript_grounded.segments_used.map((seg, idx) => {
+                                const startLabel = formatSupportTimestamp(seg.start_seconds);
+                                const endLabel = formatSupportTimestamp(seg.end_seconds);
+                                const timeLabel =
+                                  startLabel && endLabel
+                                    ? `${startLabel} – ${endLabel}`
+                                    : startLabel || '';
+                                return (
+                                  <div
+                                    key={idx}
+                                    className="p-2.5 rounded-lg bg-[#242825] border border-[#2C312E] space-y-1"
+                                  >
+                                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#FAF6EE]">
+                                      <span>{seg.title}</span>
+                                      {timeLabel && (
+                                        <span className="font-mono text-[10px] text-[#E6A65D] shrink-0">
+                                          {timeLabel}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <p className="text-[11px] text-[#F4EBDD]/85 italic border-l-2 border-[#E6A65D]/60 pl-2">
+                                      &ldquo;{seg.source_evidence}&rdquo;
+                                    </p>
+                                  </div>
+                                );
+                              })}
+                              {supportContent.transcript_grounded.key_points.length > 0 && (
+                                <ul className="list-disc list-inside space-y-0.5 text-[11px] text-[#F4EBDD]/85 pt-1">
+                                  {supportContent.transcript_grounded.key_points.map((pt, i) => (
+                                    <li key={i}>{pt}</li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#A39B8E]">
+                              {supportContent.ai_elaboration.limitation_note ||
+                                'No exact transcript segment matched this moment; showing general concept support below.'}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Section 2: Learning Support Explanation */}
+                        <div className="p-3 rounded-xl bg-[#1C1F1D] border border-[#2C312E] space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#F4EBDD] flex items-center gap-1.5">
+                              <Lightbulb className="w-3.5 h-3.5 text-[#E76F45]" aria-hidden="true" />
+                              Learning Support Explanation
+                            </span>
+                            <span className="text-[10px] font-mono text-[#A39B8E]">
+                              {supportContent.ai_elaboration.used_ai ? 'AI-Assisted' : 'Transcript Summary'}
+                            </span>
+                          </div>
+
+                          <p className="text-xs text-[#FAF6EE]/95 leading-relaxed whitespace-pre-line">
+                            {supportContent.ai_elaboration.content}
+                          </p>
+
+                          {supportContent.ai_elaboration.steps &&
+                            supportContent.ai_elaboration.steps.length > 0 && (
+                              <ol className="space-y-1.5 pl-1">
+                                {supportContent.ai_elaboration.steps.map((step, sIdx) => (
+                                  <li
+                                    key={sIdx}
+                                    className="flex items-start gap-2 text-xs text-[#F4EBDD]/90"
+                                  >
+                                    <span className="w-5 h-5 rounded-full bg-[#E76F45]/20 text-[#E76F45] font-mono text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                      {sIdx + 1}
+                                    </span>
+                                    <span>{step}</span>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+
+                          {supportContent.ai_elaboration.practice_question && (
+                            <div className="p-3 rounded-lg bg-[#242825] border border-[#2C312E] space-y-2">
+                              <div className="text-[10px] font-mono font-bold uppercase text-[#E6A65D]">
+                                Quick Practice (Ungraded)
+                              </div>
+                              <p className="text-xs font-semibold text-[#FAF6EE]">
+                                {supportContent.ai_elaboration.practice_question.question}
+                              </p>
+                              <div className="space-y-1.5">
+                                {supportContent.ai_elaboration.practice_question.options.map((opt, optIdx) => {
+                                  const isPicked = practiceSelectedOption === optIdx;
+                                  const isRight =
+                                    optIdx === supportContent.ai_elaboration.practice_question?.correct_index;
+                                  const showFeedback = practiceSelectedOption !== null;
+                                  let btnCls =
+                                    'bg-[#1C1F1D] border-[#2C312E] text-[#F4EBDD]/85 hover:border-[#E6A65D]/60';
+                                  if (showFeedback) {
+                                    if (isRight) {
+                                      btnCls = 'bg-emerald-950/50 border-emerald-500/60 text-emerald-200';
+                                    } else if (isPicked) {
+                                      btnCls = 'bg-amber-950/50 border-amber-500/60 text-amber-200';
+                                    } else {
+                                      btnCls = 'bg-[#1C1F1D]/60 border-[#2C312E] text-[#A39B8E]';
+                                    }
+                                  }
+                                  return (
+                                    <button
+                                      key={optIdx}
+                                      type="button"
+                                      onClick={() => setPracticeSelectedOption(optIdx)}
+                                      className={`w-full text-left px-3 py-2 rounded-lg border text-[11px] transition-all ${btnCls}`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {practiceSelectedOption !== null && (
+                                <div className="p-2.5 rounded-lg bg-[#1C1F1D] border border-[#2C312E] text-[11px] text-[#F4EBDD]/90 space-y-1">
+                                  <div className="font-bold text-[#E6A65D]">
+                                    {practiceSelectedOption ===
+                                    supportContent.ai_elaboration.practice_question.correct_index
+                                      ? 'Nice! That matches the lesson idea.'
+                                      : 'Helpful check — no penalty! Here is the key takeaway:'}
+                                  </div>
+                                  <p>{supportContent.ai_elaboration.practice_question.explanation}</p>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          {supportContent.ai_elaboration.limitation_note &&
+                            supportContent.transcript_grounded.has_grounded_content && (
+                              <p className="text-[11px] text-[#A39B8E] italic">
+                                Note: {supportContent.ai_elaboration.limitation_note}
+                              </p>
+                            )}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+
+                <div className="space-y-2.5">
+                  {checkinResult.feedback.map((item) => (
+                    <div key={item.index} className="p-3 rounded-xl bg-[#242825] border border-[#2C312E] space-y-1">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-[#F4EBDD]">Q{item.index + 1}. {item.question}</span>
+                        <span
+                          className={
+                            item.skipped
+                              ? 'text-[#A39B8E] shrink-0 ml-2'
+                              : item.is_graded === false
+                              ? 'text-[#E6A65D] shrink-0 ml-2'
+                              : item.is_correct
+                              ? 'text-emerald-400 shrink-0 ml-2'
+                              : 'text-amber-400 shrink-0 ml-2'
+                          }
+                        >
+                          {item.skipped ? 'Skipped' : item.is_graded === false ? 'Noted' : item.is_correct ? 'Correct' : 'Review'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#F4EBDD]/85">{item.explanation}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  {onNavigateToTopic &&
+                    jumpBackTimestampSeconds !== null &&
+                    jumpBackTimestampSeconds !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onNavigateToTopic(topic, jumpBackTimestampSeconds);
+                          handleFinishAndResume();
+                        }}
+                        className="px-3.5 py-2 rounded-xl border border-[#2C312E] bg-[#242825] text-[#F4EBDD] hover:border-[#E6A65D]/60 text-xs font-bold"
+                      >
+                        Jump to Lesson Section ({formatSupportTimestamp(jumpBackTimestampSeconds)})
+                      </button>
+                    )}
+                  {showSupportWorkspace && (
+                    <button
+                      type="button"
+                      disabled={outcomeBusy || outcomeRecorded === 'completed'}
+                      onClick={handleMarkSupportComplete}
+                      className="px-3.5 py-2 rounded-xl border border-emerald-500/50 text-emerald-300 hover:bg-emerald-500/10 text-xs font-bold disabled:opacity-60"
+                    >
+                      {outcomeRecorded === 'completed' ? 'Support Completed' : 'Mark Support Complete'}
+                    </button>
+                  )}
+                  {onOpenAITutor &&
+                    checkinResult.recommended_next_action &&
+                    checkinResult.recommended_next_action !== 'continue_lesson' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const actionLabel =
+                            supportContent?.action_label ||
+                            checkinResult.next_action_details?.label ||
+                            'clarify this concept';
+                          handleFinishAndResume();
+                          onOpenAITutor(`${topic} (${actionLabel})`, {
+                            actionId: resolvedActionId,
+                            actionLabel,
+                            supportContent,
+                            playbackPositionSeconds,
+                          });
+                        }}
+                        className="px-4 py-2 rounded-xl border border-[#E6A65D]/50 text-[#E6A65D] hover:bg-[#E6A65D]/10 text-xs font-bold"
+                      >
+                        Continue in AI Tutor
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={handleDismissOrResume}
+                    className="px-5 py-2 rounded-xl bg-[#E76F45] hover:bg-[#D45B32] text-white text-xs font-bold"
+                  >
+                    {showSupportWorkspace ? 'Dismiss / Resume Video' : 'Resume Video'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-xs font-mono text-[#A39B8E]">
+                  <span>Question {checkinIdx + 1} of {total}</span>
+                  <span>{Object.keys(checkinAnswers).length}/{total} answered</span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-[#242825] overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#E76F45] to-[#E6A65D] transition-all duration-300"
+                    style={{ width: `${((checkinIdx + 1) / total) * 100}%` }}
+                  />
+                </div>
+
+                <p className="text-sm sm:text-base font-semibold text-[#FAF6EE] leading-relaxed">{currentQ?.question}</p>
+
+                <div className="space-y-2.5">
+                  {currentQ?.options.map((opt, optIdx) => {
+                    const selected = checkinAnswers[checkinIdx] === optIdx;
+                    return (
+                      <button
+                        key={optIdx}
+                        type="button"
+                        onClick={() => setCheckinAnswers((prev) => ({ ...prev, [checkinIdx]: optIdx }))}
+                        aria-pressed={selected}
+                        className={`w-full text-left p-3.5 rounded-xl border text-xs sm:text-sm transition-all duration-150 flex items-center justify-between gap-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6A65D]/50 ${
+                          selected
+                            ? 'bg-[#E76F45]/15 border-[#E76F45] text-[#FAF6EE] font-semibold ring-1 ring-[#E76F45]/35 shadow-sm'
+                            : 'bg-[#242825] border-[#2C312E] text-[#F4EBDD]/90 hover:bg-[#2B302C] hover:border-[#E6A65D]/55'
+                        }`}
+                      >
+                        <div className="flex items-center space-x-3 min-w-0">
+                          <span className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-colors ${
+                            selected
+                              ? 'bg-[#E76F45] text-[#FAF6EE]'
+                              : 'bg-[#181B19] text-[#A39B8E] border border-[#2C312E] group-hover:text-[#E6A65D]'
+                          }`}>
+                            {String.fromCharCode(65 + optIdx)}
+                          </span>
+                          <span className="leading-snug">{opt}</span>
+                        </div>
+                        {selected && <CheckCircle2 className="w-4 h-4 text-[#E6A65D] shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between pt-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCheckinIdx((i) => Math.max(0, i - 1))}
+                    disabled={checkinIdx === 0}
+                    className="px-3.5 py-2 rounded-xl border border-[#2C312E] text-xs font-semibold text-[#F4EBDD]/85 hover:text-white disabled:opacity-40 transition-colors"
+                  >
+                    Previous
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSkipQuestion}
+                      className="px-3 py-2 rounded-xl border border-[#2C312E] text-xs font-semibold text-[#A39B8E] hover:text-white transition-colors"
+                    >
+                      Skip Question
+                    </button>
+                    {checkinIdx < total - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => setCheckinIdx((i) => Math.min(total - 1, i + 1))}
+                        className="px-4 py-2 rounded-xl bg-[#E76F45] hover:bg-[#D45B32] text-[#FAF6EE] text-xs font-mono font-bold transition-colors interactive-btn"
+                      >
+                        Next Question
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSubmitCheckin}
+                        disabled={checkinSubmitting || (!allHandled && Object.keys(checkinAnswers).length === 0)}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold disabled:opacity-50 transition-colors interactive-btn"
+                      >
+                        {checkinSubmitting ? 'Submitting...' : 'Submit Check-In'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      </motion.div>
+    );
+    return typeof document !== 'undefined' ? createPortal(checkinModal, document.body) : checkinModal;
   }
 
-  // Exact Score-Based Performance Message (Strict requirement: No psychological/cognitive claims)
-  const getPerformanceMessage = (score: number) => {
-    switch (score) {
-      case 3:
-        return "Excellent — you're right on track.";
-      case 2:
-        return "Good progress. One concept is worth a quick review.";
-      case 1:
-        return "Let's reinforce this topic before moving on.";
-      case 0:
-      default:
-        return "Let's revisit this concept together.";
+  const handleSelectOption = (index: number) => {
+    if (isSubmitted || !question) return;
+    setSelectedOption(index);
+    setIsSubmitted(true);
+
+    const isCorrect = index === question.correct_answer;
+    setXpAwarded(true);
+
+    const feedback = getQuizHumorFeedback(isCorrect);
+    setHumorFeedback(feedback);
+
+    if (question.id) {
+      markHashSeen(question.id);
     }
+
+    // Submit attempt to backend to record in DB and update user XP and activity history
+    const quizId = (question as any).quiz_id || 1;
+    quizApi.submit(quizId, [index]).catch((err) => {
+      console.warn('Quiz submission to API note:', err);
+    });
+
+    // Report outcome to closed-loop controller
+    closedLoopController.reportInterventionOutcome({
+      dismissed: false,
+      quizScore: isCorrect ? 1.0 : 0.0,
+    });
   };
 
-  // Short, friendly humorous learning-related lines
-  const getHumorLine = (score: number) => {
-    if (score === 3) {
-      return "One concept at a time — that's how the boss level gets unlocked. 😎";
+  const handleClose = (dismissed: boolean = true) => {
+    if (dismissed && !isSubmitted) {
+      closedLoopController.reportInterventionOutcome({ dismissed: true });
     }
-    if (score === 2) {
-      return "Strong momentum! Even top-tier code has an occasional commit fix. 🚀";
-    }
-    if (score === 1) {
-      return "Good effort! Even neural networks need a few training epochs. 🧠";
-    }
-    return "No stress! Debugging is where real programmers level up. 🛠️";
+    closedLoopController.resetInterventionCooldown();
+    onClose();
   };
 
-  return (
-    <div className="fixed inset-0 z-[99999] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-      {/* Zenbrix Diagnostic Panel */}
-      <div className="w-full max-w-xl rounded-2xl border border-slate-200 dark:border-[#26323A] p-6 space-y-4 shadow-2xl bg-white dark:bg-[#11171D] text-slate-900 dark:text-slate-100 relative max-h-[92vh] overflow-y-auto">
-        
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-[#26323A] pb-4">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-[#080B0F] border border-[#0EA5E9]/40 dark:border-[#22D3EE]/40 flex items-center justify-center text-[#0EA5E9] dark:text-[#22D3EE]">
-              <Sparkles className="w-5 h-5" />
+  const isCorrect = selectedOption !== null && question !== null && selectedOption === question.correct_answer;
+
+  const renderEngagingElement = () => {
+    if (!question?.engaging_element) return null;
+    const el = question.engaging_element;
+    const isRiddle = el.type === 'mini_riddle';
+    const isApp = el.type === 'surprising_application';
+
+    return (
+      <div className="p-4 rounded-xl bg-[#242825] border border-[#E6A65D]/30 space-y-1.5 shadow-inner">
+        <div className="flex items-center space-x-2 text-[#E6A65D] font-bold text-xs uppercase tracking-wider font-mono">
+          {isRiddle ? (
+            <Compass className="w-4 h-4 text-[#E6A65D]" aria-hidden="true" />
+          ) : isApp ? (
+            <Rocket className="w-4 h-4 text-[#E76F45]" aria-hidden="true" />
+          ) : (
+            <Lightbulb className="w-4 h-4 text-[#D9A441]" aria-hidden="true" />
+          )}
+          <span>{el.title || (isRiddle ? '🧩 Mini-Riddle' : isApp ? '⚡ Surprising Application' : '💡 Fun Fact')}</span>
+        </div>
+        <p className="text-xs text-[#F4EBDD]/90 leading-relaxed font-sans">
+          {el.content}
+        </p>
+      </div>
+    );
+  };
+
+  const quizModal = (
+    <motion.div
+      initial={prefersReduced ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: prefersReduced ? 0 : 0.18 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#121413]/85 backdrop-blur-md overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose(true);
+      }}
+    >
+      <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="adaptive-quiz-modal-title"
+        tabIndex={-1}
+        initial={prefersReduced ? false : { opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: prefersReduced ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-[#2C312E] bg-[#1C1F1D] shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)] ring-1 ring-inset ring-[#F4EBDD]/5 p-6 space-y-5 outline-none"
+      >
+        {/* Warm Editorial ambient glow */}
+        <div className="absolute -top-24 -right-24 w-48 h-48 bg-[#E6A65D]/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-[#E76F45]/10 rounded-full blur-3xl pointer-events-none" />
+
+        {/* Modal Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#2C312E] pb-4 relative z-10">
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E76F45]/15 border border-[#E76F45]/35 flex items-center justify-center text-[#E6A65D] shrink-0">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
             </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center space-x-2 font-sans">
-                <span>ADAPTIVE MICRO-QUIZ</span>
-                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded border border-[#0EA5E9]/40 dark:border-[#22D3EE]/40 text-[#0EA5E9] dark:text-[#22D3EE] bg-cyan-50 dark:bg-[#080B0F]">
-                  {topic}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 id="adaptive-quiz-modal-title" className="text-sm font-bold text-[#FAF6EE] uppercase tracking-wider font-mono">
+                  Quick Mindful Check-in
+                </h3>
+                <span className="px-2 py-0.5 rounded-full bg-[#D9A441]/15 text-[#E6A65D] border border-[#D9A441]/30 text-[10px] font-mono font-bold">
+                  +20 XP
                 </span>
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-sans">
-                {!isQuizComplete ? `Question ${currentIdx + 1} of ${totalQuestions} • Grounded in Lesson Content` : '3-Question Diagnostic Evaluation Complete'}
+              </div>
+              <p className="text-[11px] text-[#A39B8E] truncate max-w-xs">
+                Topic: {topic}
               </p>
             </div>
           </div>
-          <button
-            onClick={handleSafeClose}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-white text-sm font-mono font-bold px-2.5 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#080B0F] transition-colors"
-            title="Close (Esc)"
-          >
-            ✕
-          </button>
+
+          <div className="flex items-center space-x-2 shrink-0">
+            <button
+              type="button"
+              onClick={cycleHumorMode}
+              className="px-2.5 py-1.5 rounded-xl bg-[#242825] hover:bg-[#2C312E] text-[#A39B8E] hover:text-[#FAF6EE] transition-colors flex items-center space-x-1.5 text-[11px] font-mono border border-[#2C312E]"
+              title={`Quiz Humor: ${humorMode.toUpperCase()} (Click to toggle)`}
+            >
+              {humorMode === 'disabled' ? (
+                <Meh className="w-3.5 h-3.5 text-[#A39B8E]" aria-hidden="true" />
+              ) : humorMode === 'reduced' ? (
+                <Smile className="w-3.5 h-3.5 text-[#D9A441]" aria-hidden="true" />
+              ) : (
+                <Smile className="w-3.5 h-3.5 text-[#E6A65D]" aria-hidden="true" />
+              )}
+              <span className="hidden sm:inline capitalize text-[10px] text-[#F4EBDD]/90">
+                Humor: {humorMode}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleClose(true)}
+              className="p-1.5 rounded-xl text-[#A39B8E] hover:text-[#FAF6EE] hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6A65D]/50"
+              title="Skip check-in"
+              aria-label="Close mindful check-in modal"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
-        {/* Progress Bar (3 Segmented Steps) */}
-        {!isLoading && !isQuizComplete && (
-          <div className="flex items-center space-x-2 pt-1 pb-1">
-            {[0, 1, 2].map((stepIdx) => {
-              const isDone = stepIdx < currentIdx || (stepIdx === currentIdx && isCurrentAnswerSubmitted);
-              const isCurrent = stepIdx === currentIdx;
-              return (
-                <div key={stepIdx} className="flex-1 h-1.5 rounded-full overflow-hidden bg-slate-100 dark:bg-[#1A232C]">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      isDone
-                        ? 'bg-[#0EA5E9] dark:bg-[#22D3EE]'
-                        : isCurrent
-                        ? 'bg-[#0EA5E9]/50 dark:bg-[#22D3EE]/50 animate-pulse'
-                        : 'bg-transparent'
-                    }`}
-                  />
-                </div>
-              );
-            })}
+        {/* Content Body */}
+        {loading ? (
+          <div className="py-12 flex flex-col items-center justify-center space-y-3">
+            <div className="w-8 h-8 rounded-full border-2 border-[#E76F45] border-t-transparent animate-spin" />
+            <p className="text-xs text-[#A39B8E] font-mono">Tailoring check-in question...</p>
           </div>
-        )}
-
-        {isLoading ? (
-          <div className="py-12 flex flex-col items-center justify-center space-y-3 text-center">
-            <Loader2 className="w-8 h-8 text-[#0EA5E9] dark:text-[#22D3EE] animate-spin" />
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Loading 3-question adaptive quiz for <span className="text-[#0EA5E9] dark:text-[#22D3EE] font-bold">{topic}</span>...
-            </p>
-            <p className="text-[10px] text-slate-500 font-mono">Retrieving grounded knowledge checks in a single payload</p>
-          </div>
-        ) : !isQuizComplete && currentQuestion ? (
-          <div className="space-y-4">
-            {/* Question Counter & Topic Bar */}
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-mono">
-              <span className="font-bold text-slate-700 dark:text-slate-300">
-                QUESTION {currentIdx + 1} OF {totalQuestions}
-              </span>
-              <span className="text-[10px] text-[#0EA5E9] dark:text-[#22D3EE] font-bold bg-cyan-50 dark:bg-[#080B0F] px-2 py-0.5 rounded border border-[#0EA5E9]/30 dark:border-[#22D3EE]/30">
-                {currentQuestion.topic}
-              </span>
+        ) : question ? (
+          <div className="space-y-4 relative z-10">
+            {/* Question Text */}
+            <div className="p-4 rounded-2xl bg-[#242825] border border-[#2C312E]">
+              <h4 className="text-sm sm:text-base font-semibold text-[#FAF6EE] leading-relaxed">
+                {question.question}
+              </h4>
             </div>
 
-            {/* Pedagogical Diagram (Rendered ONLY when image_required is true) */}
-            {activeDiagram && (
-              <div className="p-3 bg-slate-50 dark:bg-[#080B0F] border border-slate-200 dark:border-[#26323A] rounded-xl space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-[#0EA5E9] dark:text-[#22D3EE] font-mono font-bold">
-                  <span className="flex items-center space-x-1.5">
-                    <ImageIcon className="w-3.5 h-3.5" />
-                    <span>Visual Reference: {activeDiagram.title}</span>
-                  </span>
-                  <span className="text-[10px] text-slate-400">Interactive Diagram</span>
-                </div>
-                <div
-                  className="flex justify-center items-center py-1 overflow-x-auto"
-                  dangerouslySetInnerHTML={{ __html: activeDiagram.svg }}
-                />
-              </div>
-            )}
+            {/* Multiple Choice Options */}
+            <div className="space-y-2.5">
+              {question.options.map((option, idx) => {
+                const isSelected = selectedOption === idx;
+                const isOptionCorrect = idx === question.correct_answer;
 
-            {currentQuestion.image_url && !activeDiagram && currentQuestion.image_required && (
-              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-[#26323A] bg-slate-50 dark:bg-[#080B0F] max-h-48 flex items-center justify-center p-2">
-                <img
-                  src={currentQuestion.image_url}
-                  alt={currentQuestion.topic}
-                  className="max-h-44 object-contain rounded-lg"
-                />
-              </div>
-            )}
+                let optStyles =
+                  'bg-[#242825] border-[#2C312E] text-[#F4EBDD] hover:bg-[#2B302C] hover:border-[#E6A65D]/60';
+                let badgeStyles =
+                  'bg-[#181B19] text-[#A39B8E] border border-[#2C312E] group-hover:text-[#E6A65D] group-hover:border-[#E6A65D]/40';
 
-            {/* Clear Question Text */}
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-relaxed font-sans">
-              {currentQuestion.text}
-            </p>
-
-            {/* Large 4-Option Answer Cards */}
-            <div className="space-y-2.5 pt-1">
-              {currentQuestion.options.map((opt, idx) => {
-                const isSelected = selectedAnswer === idx;
-                const isObjectOption = typeof opt === 'object' && opt !== null;
-                const optionText = isObjectOption ? opt.text : opt;
-
-                let cardStyle = 'bg-slate-50 dark:bg-[#080B0F] border-slate-200 dark:border-[#26323A] text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white';
-                let badgeStyle = 'bg-slate-200 dark:bg-[#1A232C] text-slate-700 dark:text-slate-300';
-
-                if (isCurrentAnswerSubmitted) {
-                  const isThisCorrect = idx === currentQuestion.correct;
-                  if (isThisCorrect) {
-                    cardStyle = 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-medium ring-1 ring-emerald-500';
-                    badgeStyle = 'bg-emerald-500 text-white font-bold';
-                  } else if (isSelected && !isThisCorrect) {
-                    cardStyle = 'bg-rose-50 dark:bg-rose-950/40 border-rose-500 text-rose-900 dark:text-rose-200 font-medium ring-1 ring-rose-500';
-                    badgeStyle = 'bg-rose-500 text-white font-bold';
+                if (isSubmitted) {
+                  if (isOptionCorrect) {
+                    optStyles =
+                      'bg-emerald-500/15 border-emerald-500/60 text-emerald-200 ring-1 ring-emerald-500/25';
+                    badgeStyles = 'bg-emerald-500 text-[#121413] border border-emerald-400';
+                  } else if (isSelected) {
+                    optStyles =
+                      'bg-rose-500/15 border-rose-500/60 text-rose-200 ring-1 ring-rose-500/25';
+                    badgeStyles = 'bg-rose-500 text-white border border-rose-400';
                   } else {
-                    cardStyle = 'opacity-50 bg-slate-50 dark:bg-[#080B0F] border-slate-200 dark:border-[#26323A] text-slate-500';
+                    optStyles = 'bg-[#181B19]/60 border-[#2C312E] text-[#A39B8E] opacity-65';
+                    badgeStyles = 'bg-[#181B19] text-[#5C6660] border border-[#2C312E]';
                   }
-                } else if (isSelected) {
-                  cardStyle = 'bg-cyan-50/70 dark:bg-[#080B0F] border-[#0EA5E9] dark:border-[#22D3EE] text-slate-900 dark:text-white shadow-sm ring-1 ring-[#0EA5E9] dark:ring-[#22D3EE]';
-                  badgeStyle = 'bg-[#0EA5E9] dark:bg-[#22D3EE] text-white dark:text-slate-950 shadow-sm';
                 }
 
                 return (
                   <button
                     key={idx}
                     type="button"
+                    disabled={isSubmitted}
                     onClick={() => handleSelectOption(idx)}
-                    disabled={isCurrentAnswerSubmitted}
-                    className={`w-full text-left p-3.5 rounded-xl border text-xs transition-all flex items-start space-x-3 font-sans ${cardStyle} ${isCurrentAnswerSubmitted ? 'cursor-default' : 'cursor-pointer'}`}
+                    aria-pressed={isSelected}
+                    className={`group w-full p-3.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all duration-150 interactive-btn flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6A65D]/50 ${optStyles}`}
                   >
-                    <span className={`font-mono font-bold shrink-0 px-2.5 py-0.5 rounded text-[11px] ${badgeStyle}`}>
-                      {String.fromCharCode(65 + idx)}
-                    </span>
-                    <span className="leading-relaxed flex-1 pt-0.5 font-medium">{optionText}</span>
+                    <div className="flex items-center space-x-3 min-w-0">
+                      <span className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono text-xs font-bold shrink-0 transition-colors ${badgeStyles}`}>
+                        {String.fromCharCode(65 + idx)}
+                      </span>
+                      <span className="leading-snug">{option}</span>
+                    </div>
+
+                    {isSubmitted && (
+                      <div className="shrink-0">
+                        {isOptionCorrect ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                        ) : isSelected ? (
+                          <XCircle className="w-4 h-4 text-rose-400" aria-hidden="true" />
+                        ) : null}
+                      </div>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Optional Hidden Hint */}
-            {currentQuestion.hint && !isCurrentAnswerSubmitted && (
-              <div className="pt-1">
-                {!showHint ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowHint(true)}
-                    className="text-[11px] text-[#0EA5E9] dark:text-[#22D3EE] hover:underline font-mono flex items-center space-x-1"
-                  >
-                    <HelpCircle className="w-3 h-3" />
-                    <span>Need a hint? (Reveal)</span>
-                  </button>
-                ) : (
-                  <div className="p-2.5 bg-amber-50 dark:bg-[#1A232C] border border-amber-200 dark:border-amber-800/40 rounded-xl text-xs text-amber-900 dark:text-amber-300 font-sans animate-fade-in">
-                    <strong className="font-mono text-[10px] uppercase block text-amber-700 dark:text-amber-400">Socratic Hint:</strong>
-                    {currentQuestion.hint}
+            {/* Answer Feedback & Explanation */}
+            {isSubmitted && (
+              <motion.div
+                initial={prefersReduced ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: prefersReduced ? 0 : 0.2 }}
+                className="space-y-3 pt-2"
+              >
+                {/* Humorous / Witty Post-Answer Feedback Banner */}
+                {humorFeedback?.humorLine && (
+                  <div className={`p-3.5 rounded-xl border flex items-start space-x-3 ${
+                    isCorrect
+                      ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-200'
+                      : 'bg-[#242825] border-[#D9A441]/40 text-[#F4EBDD]'
+                  }`}>
+                    <div className="shrink-0 text-xl select-none pt-0.5">
+                      {humorFeedback.isStreak ? '🔥' : isCorrect ? '⚡' : '💡'}
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          isCorrect
+                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                            : 'bg-[#D9A441]/20 text-[#E6A65D] border border-[#D9A441]/35'
+                        }`}>
+                          {humorFeedback.tag}
+                        </span>
+                        {humorFeedback.streakCount > 1 && isCorrect && (
+                          <span className="text-[10px] font-mono text-[#E6A65D] font-bold flex items-center space-x-1">
+                            <Flame className="w-3 h-3 inline text-[#E76F45]" aria-hidden="true" />
+                            <span>{humorFeedback.streakCount}x Streak</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs sm:text-sm font-medium text-[#F4EBDD] italic leading-relaxed">
+                        &ldquo;{humorFeedback.humorLine}&rdquo;
+                      </p>
+                    </div>
                   </div>
                 )}
-              </div>
-            )}
 
-            {/* Immediate Result Banner for Current Question */}
-            {isCurrentAnswerSubmitted && (
-              <div className={`p-3.5 rounded-xl border space-y-1.5 animate-fade-in ${
-                isCurrentCorrect
-                  ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-500/30 text-emerald-900 dark:text-emerald-200'
-                  : 'bg-rose-50 dark:bg-rose-950/30 border-rose-500/30 text-rose-900 dark:text-rose-200'
-              }`}>
-                <div className="flex items-center space-x-2 font-bold font-sans text-xs">
-                  {isCurrentCorrect ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                      <span>Correct ✓</span>
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
-                      <span>Incorrect ✗</span>
-                    </>
+                {/* Educational Explanation and Correct Answer */}
+                <div className={`p-3.5 rounded-xl border space-y-1.5 ${
+                  isCorrect
+                    ? 'bg-emerald-950/30 border-emerald-500/35 text-emerald-200'
+                    : 'bg-[#242825] border-[#E76F45]/35 text-[#F4EBDD]'
+                }`}>
+                  <div className="flex items-center space-x-1.5 font-bold text-xs uppercase font-mono">
+                    {isCorrect ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                        <span>Spot on! +20 Focus XP Earned</span>
+                      </>
+                    ) : (
+                      <>
+                        <HelpCircle className="w-4 h-4 text-[#E6A65D]" aria-hidden="true" />
+                        <span className="text-[#E6A65D]">Good attempt! Correct: Option {String.fromCharCode(65 + question.correct_answer)}</span>
+                      </>
+                    )}
+                  </div>
+                  {!isCorrect && (
+                    <p className="text-xs font-semibold text-emerald-300 font-sans">
+                      Correct Answer: {question.options[question.correct_answer]}
+                    </p>
                   )}
+                  <p className="text-xs text-[#F4EBDD]/85 leading-relaxed font-sans">
+                    {question.explanation}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-sans">
-                  {currentQuestion.explanation}
-                </p>
-              </div>
+
+                {/* Engaging Element Box */}
+                {renderEngagingElement()}
+              </motion.div>
             )}
 
-            {/* Bottom Action Footer */}
-            <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#26323A]">
-              <span className="text-[11px] text-slate-500 font-mono">
-                {!isCurrentAnswerSubmitted
-                  ? `Select option (1–${currentQuestion.options.length}) & Submit`
-                  : currentIdx < totalQuestions - 1 ? 'Answer evaluated. Ready for next question.' : 'All questions answered!'}
-              </span>
-
-              {!isCurrentAnswerSubmitted ? (
+            {/* Bottom Actions */}
+            <div className="flex items-center justify-between pt-3 border-t border-[#2C312E]">
+              {!isSubmitted ? (
                 <button
                   type="button"
-                  onClick={handleSubmitCurrentAnswer}
-                  disabled={selectedAnswer === null}
-                  className="px-5 py-2.5 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] dark:bg-[#22D3EE] dark:hover:bg-[#06B6D4] text-white dark:text-slate-950 text-xs font-mono font-bold disabled:opacity-40 disabled:cursor-not-allowed flex items-center space-x-1.5 transition-all shadow-sm"
+                  onClick={() => handleClose(true)}
+                  className="text-xs text-[#A39B8E] hover:text-[#FAF6EE] transition-colors"
                 >
-                  <span>SUBMIT ANSWER</span>
-                  <CornerDownLeft className="w-3.5 h-3.5" />
+                  Skip for now
                 </button>
               ) : (
+                <div className="flex items-center space-x-2">
+                  {onOpenAITutor && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleClose(false);
+                        onOpenAITutor(topic);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#E76F45]/15 hover:bg-[#E76F45]/25 text-[#E6A65D] border border-[#E76F45]/35 text-xs font-semibold flex items-center space-x-1.5 transition-all"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#E6A65D]" aria-hidden="true" />
+                      <span>Ask AI Tutor</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {isSubmitted && (
                 <button
                   type="button"
-                  onClick={handleProceedNext}
-                  className="px-5 py-2.5 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] dark:bg-[#22D3EE] dark:hover:bg-[#06B6D4] text-white dark:text-slate-950 text-xs font-mono font-bold flex items-center space-x-1.5 transition-all shadow-sm"
+                  onClick={() => handleClose(false)}
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-[#E76F45] to-[#D45B32] hover:opacity-95 text-[#FAF6EE] text-xs font-bold font-mono flex items-center space-x-1.5 transition-all shadow-sm interactive-btn"
                 >
-                  <span>{currentIdx < totalQuestions - 1 ? 'NEXT QUESTION →' : 'VIEW SUMMARY →'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>CONTINUE LEARNING</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
           </div>
         ) : (
-          /* Final Quiz Summary Screen in Zenbrix Style */
-          <div className="text-center py-2 space-y-4 animate-fade-in">
-            {/* Score Badge */}
-            <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mx-auto border ${
-              scoreCount >= 2
-                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
-                : 'bg-cyan-50 dark:bg-[#080B0F] border-[#0EA5E9]/40 dark:border-[#22D3EE]/40 text-[#0EA5E9] dark:text-[#22D3EE]'
-            }`}>
-              <span className="text-xl font-mono font-extrabold">{scoreCount}/{totalQuestions}</span>
-            </div>
-
-            <div className="space-y-2">
-              <h4 className="text-lg font-extrabold text-slate-900 dark:text-white uppercase font-sans tracking-wide">
-                QUIZ COMPLETE
-              </h4>
-              <p className="text-sm font-mono font-bold text-slate-900 dark:text-white">
-                {scoreCount} / {totalQuestions} Correct
-              </p>
-
-              {/* Exact Concise Score-Based Performance Message */}
-              <p className="text-xs text-slate-700 dark:text-slate-300 font-semibold font-sans">
-                {getPerformanceMessage(scoreCount)}
-              </p>
-
-              {/* "Go and Study This" Button linking directly to current lesson/timestamp */}
-              <div className="mt-3 p-3.5 bg-slate-50 dark:bg-[#080B0F] border border-slate-200 dark:border-[#26323A] rounded-xl text-left space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase text-[#0EA5E9] dark:text-[#22D3EE] font-bold">
-                    Recommended Study Focus:
-                  </span>
-                  {questions[0]?.timestamp_reference && (
-                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 flex items-center space-x-1">
-                      <Clock className="w-3 h-3" />
-                      <span>Timestamp: {questions[0].timestamp_reference}</span>
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-slate-700 dark:text-slate-200 font-sans">
-                  Topic: <strong className="text-slate-900 dark:text-white">{topic}</strong>
-                </p>
-                <div className="pt-1 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const ts = questions[0]?.timestamp_seconds;
-                      handleSafeClose();
-                      if (onNavigateToTopic) {
-                        onNavigateToTopic(topic, ts);
-                      } else if (onOpenAITutor) {
-                        onOpenAITutor(topic);
-                      }
-                    }}
-                    className="px-4 py-2 bg-[#0EA5E9] hover:bg-[#0284C7] dark:bg-[#22D3EE] dark:hover:bg-[#06B6D4] text-white dark:text-slate-950 font-mono font-bold text-xs rounded-xl transition-all flex items-center space-x-1.5 shadow-sm"
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    <span>Go and Study This →</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* ONE Short, Friendly Humorous Learning-Related Line */}
-              <div className="mt-3 px-3.5 py-2.5 bg-slate-50 dark:bg-[#080B0F] border border-slate-200 dark:border-[#26323A] rounded-xl text-slate-700 dark:text-slate-300 text-xs font-medium italic text-center">
-                "{getHumorLine(scoreCount)}"
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="flex items-center justify-center space-x-3 pt-3 border-t border-slate-100 dark:border-[#26323A]">
-              <button
-                type="button"
-                onClick={handleSafeClose}
-                className="px-5 py-2 rounded-xl bg-slate-100 dark:bg-[#1A232C] hover:bg-slate-200 dark:hover:bg-[#26323A] text-slate-700 dark:text-slate-200 font-mono font-bold text-xs transition-colors"
-              >
-                CONTINUE LESSON
-              </button>
-              {onOpenAITutor && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleSafeClose();
-                    onOpenAITutor(topic);
-                  }}
-                  className="px-5 py-2 rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] dark:bg-[#22D3EE] text-white dark:text-slate-950 font-mono font-bold text-xs transition-colors shadow-sm flex items-center space-x-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>ASK AI SOCRATIC TUTOR</span>
-                </button>
-              )}
-            </div>
+          <div className="py-6 text-center space-y-3">
+            <p className="text-xs text-[#A39B8E]">All questions for this topic have been explored.</p>
+            <button
+              type="button"
+              onClick={() => handleClose(false)}
+              className="px-4 py-2 rounded-xl bg-[#E76F45] hover:bg-[#D45B32] text-[#FAF6EE] text-xs font-mono font-bold transition-all"
+            >
+              Resume Lesson
+            </button>
           </div>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
-};
 
+  return typeof document !== 'undefined' ? createPortal(quizModal, document.body) : quizModal;
+};

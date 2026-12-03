@@ -30,7 +30,8 @@ class AgentOrchestrator:
             video_url=query.video_url,
             title=query.video_title or query.module_title,
             description=query.module_description,
-            query_text=user_q
+            query_text=user_q,
+            current_timestamp=query.current_timestamp
         )
 
         # Step 2: AffectiveAgent classifies numerical learner state (HOW to deliver)
@@ -45,11 +46,23 @@ class AgentOrchestrator:
             is_socratic_mode=is_socratic
         )
 
+        # Step 3b: Load persistent Student Learning Profile if available (Phase 3)
+        student_profile = None
+        if db is not None:
+            student_id = getattr(query, "student_id", None) or getattr(query, "user_id", None)
+            if student_id:
+                try:
+                    from app.services.learning_profile_service import LearningProfileService
+                    student_profile = LearningProfileService.get_student_summary(db, student_id)
+                except Exception as profile_err:
+                    logger.debug(f"Could not load student profile for query: {profile_err}")
+
         # Step 4: TutorAgent formulates grounded response
         return TutorAgent.generate_response(
             query=query,
             knowledge_context=knowledge_context,
-            pedagogical_strategy=strategy
+            pedagogical_strategy=strategy,
+            student_profile=student_profile
         )
 
     @staticmethod

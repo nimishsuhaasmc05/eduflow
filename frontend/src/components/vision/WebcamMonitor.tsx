@@ -1,8 +1,8 @@
 import React from 'react';
 import { useWebcamFaceMesh } from '../../hooks/useWebcamFaceMesh';
-import { Camera, ShieldCheck, Play, Square, AlertTriangle, RefreshCw, Activity, CheckCircle2 } from 'lucide-react';
+import { Camera, ShieldCheck, Play, Square, AlertTriangle, RefreshCw } from 'lucide-react';
 
-export const WebcamMonitor: React.FC = () => {
+export const WebcamMonitor: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const {
     videoRef,
     canvasRef,
@@ -10,7 +10,9 @@ export const WebcamMonitor: React.FC = () => {
     fps,
     landmarkCount,
     errorMessage,
-    faceDetected,
+    cameraAvailable,
+    recoveryPrompt,
+    isTabHidden,
     startWebcam,
     stopWebcam,
   } = useWebcamFaceMesh();
@@ -21,16 +23,71 @@ export const WebcamMonitor: React.FC = () => {
   const isInsecureContext = status === 'INSECURE_CONTEXT';
   const isError = status === 'ERROR';
 
+  if (compact) {
+    return (
+      <div className="relative rounded-xl overflow-hidden border border-[#D5C5AE] dark:border-[#2C312E] bg-[#FAF6EE] dark:bg-[#1C1F1D] shadow-xl w-44 sm:w-48 aspect-video">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className={`w-full h-full object-cover transform -scale-x-100 ${
+            !isConnected ? 'hidden' : 'block'
+          }`}
+        />
+        <canvas
+          ref={canvasRef}
+          className={`absolute inset-0 w-full h-full object-cover pointer-events-none transform -scale-x-100 ${
+            !isConnected ? 'hidden' : 'block'
+          }`}
+        />
+
+        {!isConnected && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center p-2 text-center bg-[#FAF6EE]/95 dark:bg-[#121413]/95 space-y-1">
+            <Camera className="w-5 h-5 text-[#5C6660] dark:text-[#A39B8E]" />
+            <span className="text-[10px] font-mono text-[#2D3632] dark:text-[#E5DCCD]">
+              {recoveryPrompt ? 'Camera Ready' : !cameraAvailable ? 'No Camera' : 'Webcam Sensor'}
+            </span>
+            <button
+              type="button"
+              onClick={startWebcam}
+              className="px-2.5 py-1 rounded-lg bg-[#E76F45] text-[#FAF6EE] dark:bg-[#E6A65D] dark:text-[#121413] font-bold text-[10px] hover:bg-[#D45B32] dark:hover:bg-[#D9A441] transition-colors shadow-sm"
+            >
+              {recoveryPrompt ? 'Resume Camera' : 'Start Camera'}
+            </button>
+          </div>
+        )}
+
+        {isConnected && (
+          <div className="absolute top-1 left-1 right-1 flex items-center justify-between text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#121413]/80 backdrop-blur-sm text-[#F4EBDD]">
+            <span className="flex items-center space-x-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{fps} FPS</span>
+            </span>
+            <button
+              type="button"
+              onClick={stopWebcam}
+              className="text-rose-400 hover:text-rose-300 text-[9px] font-bold px-1"
+              title="Stop camera"
+              aria-label="Stop camera"
+            >
+              ✕ Stop
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="glass-panel rounded-2xl p-5 border border-slate-800 relative overflow-hidden space-y-4">
+    <div className="rounded-2xl p-5 bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-[#D5C5AE] dark:border-[#2C312E] relative overflow-hidden space-y-4 shadow-sm">
       {/* Header Bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-2.5">
-          <Camera className="w-5 h-5 text-cyan-400" />
+          <Camera className="w-5 h-5 text-[#E76F45] dark:text-[#E6A65D]" />
           <div>
-            <h3 className="text-sm font-bold text-slate-100 flex items-center space-x-2">
+            <h3 className="text-sm font-bold text-[#1D2421] dark:text-[#F4EBDD] flex flex-wrap items-center gap-2">
               <span>Webcam MediaPipe Face Mesh Sensor</span>
-              <span className="text-[10px] bg-cyan-950/80 text-cyan-400 border border-cyan-800/60 px-2 py-0.5 rounded-full flex items-center space-x-1">
+              <span className="text-[10px] bg-[#253B35]/10 dark:bg-[#E6A65D]/15 text-[#253B35] dark:text-[#E6A65D] border border-[#253B35]/20 dark:border-[#E6A65D]/30 px-2 py-0.5 rounded-full inline-flex items-center space-x-1">
                 <ShieldCheck className="w-3 h-3" />
                 <span>100% Client-Side</span>
               </span>
@@ -42,16 +99,18 @@ export const WebcamMonitor: React.FC = () => {
         <div>
           {isConnected || isInitializing ? (
             <button
+              type="button"
               onClick={stopWebcam}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 hover:bg-rose-500/30 transition-all flex items-center space-x-2"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 hover:bg-rose-500/25 transition-all flex items-center space-x-2"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>Stop Camera</span>
             </button>
           ) : (
             <button
+              type="button"
               onClick={startWebcam}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500 text-slate-950 hover:bg-cyan-400 transition-all flex items-center space-x-2 shadow-glow-cyan"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#253B35] text-[#FAF6EE] hover:bg-[#1D2421] dark:bg-[#E6A65D] dark:text-[#121413] dark:hover:bg-[#D9A441] transition-all flex items-center space-x-2 shadow-sm"
             >
               <Play className="w-3.5 h-3.5 fill-current" />
               <span>{isPermissionDenied || isInsecureContext || isError ? 'Retry Camera' : 'Start Camera'}</span>
@@ -61,7 +120,7 @@ export const WebcamMonitor: React.FC = () => {
       </div>
 
       {/* Video Stream & Canvas Container */}
-      <div className="relative w-full aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800/80 flex items-center justify-center shadow-inner">
+      <div className="relative w-full aspect-video bg-[#EFE3D0]/60 dark:bg-[#121413] rounded-xl overflow-hidden border border-[#D5C5AE] dark:border-[#2C312E] flex items-center justify-center shadow-inner">
         {/* HTML5 Live Video Stream */}
         <video
           ref={videoRef}
@@ -80,16 +139,22 @@ export const WebcamMonitor: React.FC = () => {
           }`}
         />
 
-        {/* Offline Initial State Banner */}
+        {/* Offline Initial State / Recovery Prompt Banner */}
         {status === 'OFFLINE' && (
           <div className="text-center p-8 space-y-3 max-w-sm">
-            <div className="w-14 h-14 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto text-slate-400 shadow-lg">
+            <div className="w-14 h-14 rounded-full bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-[#D5C5AE] dark:border-[#2C312E] flex items-center justify-center mx-auto text-[#5C6660] dark:text-[#A39B8E] shadow-sm">
               <Camera className="w-7 h-7" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-slate-200">Webcam Sensor Ready</h4>
-              <p className="text-xs text-slate-400 mt-1">
-                Click <strong>"Start Camera"</strong> to request browser camera access and render MediaPipe 3D Face Mesh landmarks.
+              <h4 className="text-sm font-bold text-[#1D2421] dark:text-[#F4EBDD]">
+                {recoveryPrompt ? 'Camera Ready to Resume' : !cameraAvailable ? 'No Camera Detected' : 'Webcam Sensor Ready'}
+              </h4>
+              <p className="text-xs text-[#5C6660] dark:text-[#A39B8E] mt-1">
+                {recoveryPrompt
+                  ? recoveryPrompt
+                  : !cameraAvailable
+                  ? 'Connect a webcam and click Start Camera when ready. Learning continues normally without a camera.'
+                  : errorMessage || 'Click "Start Camera" to request browser camera access and render MediaPipe 3D Face Mesh landmarks.'}
               </p>
             </div>
           </div>
@@ -97,9 +162,9 @@ export const WebcamMonitor: React.FC = () => {
 
         {/* Initializing Spinner State */}
         {isInitializing && (
-          <div className="text-center p-8 space-y-3">
-            <RefreshCw className="w-8 h-8 text-cyan-400 animate-spin mx-auto" />
-            <p className="text-xs font-semibold text-cyan-300">
+          <div className="text-center p-8 space-y-3" role="status" aria-live="polite">
+            <RefreshCw className="w-8 h-8 text-[#E76F45] dark:text-[#E6A65D] animate-spin mx-auto" />
+            <p className="text-xs font-semibold text-[#1D2421] dark:text-[#F4EBDD]">
               Accessing browser camera & initializing MediaPipe Face Mesh...
             </p>
           </div>
@@ -107,17 +172,17 @@ export const WebcamMonitor: React.FC = () => {
 
         {/* Insecure Context Warning Banner */}
         {isInsecureContext && (
-          <div className="text-center p-6 space-y-3 max-w-md bg-amber-950/40 border border-amber-500/30 rounded-2xl">
-            <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center mx-auto">
+          <div role="alert" className="text-center p-6 space-y-3 max-w-md bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-[#D9A441]/50 rounded-2xl shadow-md">
+            <div className="w-12 h-12 rounded-full bg-[#D9A441]/15 text-[#D9A441] border border-[#D9A441]/30 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-amber-300">Secure Context Required</h4>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              <h4 className="text-sm font-bold text-[#1D2421] dark:text-[#E6A65D]">Secure Context Required</h4>
+              <p className="text-xs text-[#5C6660] dark:text-[#A39B8E] mt-1 leading-relaxed">
                 {errorMessage}
               </p>
-              <p className="text-[11px] text-amber-200/80 mt-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 text-left font-mono">
-                💡 Fix: Open the application in your browser at <strong>http://localhost:5174</strong> instead of the LAN IP.
+              <p className="text-[11px] text-[#2D3632] dark:text-[#E5DCCD] mt-2 bg-[#EFE3D0] dark:bg-[#121413] p-2 rounded-lg border border-[#D5C5AE] dark:border-[#2C312E] text-left font-mono">
+                Fix: Open the application in your browser at <strong>http://localhost:5174</strong> instead of the LAN IP.
               </p>
             </div>
           </div>
@@ -125,22 +190,23 @@ export const WebcamMonitor: React.FC = () => {
 
         {/* Graceful Permission Denied Warning Banner */}
         {isPermissionDenied && (
-          <div className="text-center p-6 space-y-3 max-w-md bg-rose-950/40 border border-rose-500/30 rounded-2xl">
-            <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto">
+          <div role="alert" className="text-center p-6 space-y-3 max-w-md bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-rose-500/40 rounded-2xl shadow-md">
+            <div className="w-12 h-12 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-rose-300">Camera Permission Denied</h4>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              <h4 className="text-sm font-bold text-rose-700 dark:text-rose-300">Camera Permission Denied</h4>
+              <p className="text-xs text-[#5C6660] dark:text-[#A39B8E] mt-1 leading-relaxed">
                 {errorMessage || 'Browser camera access was denied or blocked.'}
               </p>
-              <p className="text-[11px] text-slate-400 mt-2 bg-slate-900/80 p-2 rounded-lg border border-slate-800 text-left font-mono">
-                💡 To fix: Click the lock icon 🔒 next to the browser URL address bar and allow <strong>Camera</strong> permissions, then click Retry.
+              <p className="text-[11px] text-[#2D3632] dark:text-[#A39B8E] mt-2 bg-[#EFE3D0] dark:bg-[#121413] p-2 rounded-lg border border-[#D5C5AE] dark:border-[#2C312E] text-left font-mono">
+                To fix: Click the lock icon next to the browser URL address bar and allow <strong>Camera</strong> permissions, then click Retry.
               </p>
             </div>
             <button
+              type="button"
               onClick={startWebcam}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-500 text-white hover:bg-rose-600 transition-all inline-flex items-center space-x-1.5 shadow-md"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 transition-all inline-flex items-center space-x-1.5 shadow-sm"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry Permission</span>
@@ -150,17 +216,18 @@ export const WebcamMonitor: React.FC = () => {
 
         {/* Generic Error Banner */}
         {isError && (
-          <div className="text-center p-6 space-y-3 max-w-md bg-amber-950/40 border border-amber-500/30 rounded-2xl">
-            <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center mx-auto">
+          <div role="alert" className="text-center p-6 space-y-3 max-w-md bg-[#FAF6EE] dark:bg-[#1C1F1D] border border-[#D9A441]/50 rounded-2xl shadow-md">
+            <div className="w-12 h-12 rounded-full bg-[#D9A441]/15 text-[#D9A441] border border-[#D9A441]/30 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-amber-300">Webcam Connection Error</h4>
-              <p className="text-xs text-slate-300 mt-1">{errorMessage}</p>
+              <h4 className="text-sm font-bold text-[#1D2421] dark:text-[#E6A65D]">Webcam Connection Error</h4>
+              <p className="text-xs text-[#5C6660] dark:text-[#A39B8E] mt-1">{errorMessage}</p>
             </div>
             <button
+              type="button"
               onClick={startWebcam}
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 text-slate-950 hover:bg-amber-400 transition-all inline-flex items-center space-x-1.5"
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#E76F45] text-[#FAF6EE] hover:bg-[#D45B32] dark:bg-[#E6A65D] dark:text-[#121413] dark:hover:bg-[#D9A441] transition-all inline-flex items-center space-x-1.5"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Retry Connection</span>
@@ -171,13 +238,15 @@ export const WebcamMonitor: React.FC = () => {
         {/* Connected Live Status & FPS HUD Badge Overlay */}
         {isConnected && (
           <div className="absolute top-3 left-3 flex items-center space-x-2 z-10">
-            <div className="bg-slate-950/80 backdrop-blur-md border border-slate-800 rounded-lg px-3 py-1.5 flex items-center space-x-2 text-[11px] font-mono shadow-md">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-              <span className="text-emerald-400 font-bold">CONNECTED</span>
-              <span className="text-slate-600">|</span>
-              <span className="text-cyan-400 font-bold">{fps} FPS</span>
-              <span className="text-slate-600">|</span>
-              <span className="text-slate-300">{landmarkCount} Landmarks</span>
+            <div className="bg-[#121413]/85 backdrop-blur-md border border-[#2C312E] rounded-lg px-3 py-1.5 flex items-center space-x-2 text-[11px] font-mono shadow-md">
+              <span className={`w-2 h-2 rounded-full ${isTabHidden ? 'bg-[#D9A441]' : 'bg-emerald-400 animate-ping'}`}></span>
+              <span className={`${isTabHidden ? 'text-[#E6A65D]' : 'text-emerald-400'} font-bold`}>
+                {isTabHidden ? 'PAUSED (TAB HIDDEN)' : 'CONNECTED'}
+              </span>
+              <span className="text-[#5C6660]">|</span>
+              <span className="text-[#E6A65D] font-bold">{fps} FPS</span>
+              <span className="text-[#5C6660]">|</span>
+              <span className="text-[#F4EBDD]">{landmarkCount} Landmarks</span>
             </div>
           </div>
         )}
@@ -185,21 +254,21 @@ export const WebcamMonitor: React.FC = () => {
 
       {/* Connection Details Footer */}
       <div className="grid grid-cols-3 gap-3 text-center text-xs">
-        <div className="glass-panel p-2.5 rounded-xl border border-slate-800/80">
-          <span className="text-[10px] uppercase tracking-wider text-slate-400 block mb-0.5">Status</span>
+        <div className="bg-[#EFE3D0]/60 dark:bg-[#121413] p-2.5 rounded-xl border border-[#D5C5AE] dark:border-[#2C312E]">
+          <span className="text-[10px] uppercase tracking-wider text-[#5C6660] dark:text-[#A39B8E] block mb-0.5">Status</span>
           <span className={`font-bold ${
-            isConnected ? 'text-emerald-400' : isPermissionDenied ? 'text-rose-400' : 'text-slate-400'
+            isConnected ? 'text-[#253B35] dark:text-emerald-400' : isPermissionDenied ? 'text-rose-600 dark:text-rose-400' : 'text-[#5C6660] dark:text-[#A39B8E]'
           }`}>
             {status}
           </span>
         </div>
-        <div className="glass-panel p-2.5 rounded-xl border border-slate-800/80">
-          <span className="text-[10px] uppercase tracking-wider text-slate-400 block mb-0.5">Frame Rate</span>
-          <span className="font-bold text-cyan-400 font-mono">{fps} FPS</span>
+        <div className="bg-[#EFE3D0]/60 dark:bg-[#121413] p-2.5 rounded-xl border border-[#D5C5AE] dark:border-[#2C312E]">
+          <span className="text-[10px] uppercase tracking-wider text-[#5C6660] dark:text-[#A39B8E] block mb-0.5">Frame Rate</span>
+          <span className="font-bold text-[#E76F45] dark:text-[#E6A65D] font-mono">{fps} FPS</span>
         </div>
-        <div className="glass-panel p-2.5 rounded-xl border border-slate-800/80">
-          <span className="text-[10px] uppercase tracking-wider text-slate-400 block mb-0.5">Landmarks</span>
-          <span className="font-bold text-slate-200 font-mono">{landmarkCount} Mesh Points</span>
+        <div className="bg-[#EFE3D0]/60 dark:bg-[#121413] p-2.5 rounded-xl border border-[#D5C5AE] dark:border-[#2C312E]">
+          <span className="text-[10px] uppercase tracking-wider text-[#5C6660] dark:text-[#A39B8E] block mb-0.5">Landmarks</span>
+          <span className="font-bold text-[#1D2421] dark:text-[#F4EBDD] font-mono">{landmarkCount} Mesh Points</span>
         </div>
       </div>
     </div>
