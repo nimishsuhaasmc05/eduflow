@@ -1,13 +1,13 @@
 import axios from 'axios';
 import { User, Course, AffectiveMetrics, ClosedLoopIntervention, AITutorMessage, SystemMetrics, ModuleKnowledgeStatus, AdaptiveSupportContent, AdaptiveActionOutcomeResponse } from '../types';
 import { createSingleFlightRefreshHandler, RefreshResponsePayload } from './authRefresh';
-export { resolveMediaUrl, getBackendOrigin } from '../utils/media';
+export { resolveMediaUrl, getBackendOrigin, buildApiUrl, buildApiWsUrl } from '../utils/media';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 10000, // 10 second timeout to prevent hanging requests
+  timeout: 30000, // 30 second timeout to accommodate Render cold-starts and heavy adaptive queries
   headers: {
     'Content-Type': 'application/json',
   },

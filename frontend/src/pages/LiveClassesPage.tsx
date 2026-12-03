@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getStoredToken, clearStoredToken } from '../services/api';
+import { getStoredToken, clearStoredToken, buildApiUrl } from '../services/api';
 import { StatePanel } from '../components/common/StatePanel';
 import { PageHeader } from '../components/common/PageHeader';
 import { Modal } from '../components/common/Modal';
@@ -73,7 +73,7 @@ export const LiveClassesPage: React.FC = () => {
     try {
       const token = getStoredToken();
       if (!token) return;
-      const res = await fetch('/api/v1/live-classes/capabilities', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes/capabilities'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -94,7 +94,7 @@ export const LiveClassesPage: React.FC = () => {
         setFetchError('Please sign in to view live classroom sessions.');
         return;
       }
-      const res = await fetch('/api/v1/live-classes', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
@@ -130,7 +130,7 @@ export const LiveClassesPage: React.FC = () => {
         codeOrToken = codeOrToken.split('/live/')[1].split('/')[0];
       }
 
-      const res = await fetch('/api/v1/live-classes/validate-join', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes/validate-join'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -171,7 +171,7 @@ export const LiveClassesPage: React.FC = () => {
     setCreateLoading(true);
 
     try {
-      const res = await fetch('/api/v1/live-classes', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

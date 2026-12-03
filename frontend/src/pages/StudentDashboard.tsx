@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { courseApi, adaptiveApi, getStoredToken } from '../services/api';
+import { courseApi, adaptiveApi, buildApiUrl, getStoredToken } from '../services/api';
 import { Course, Enrollment } from '../types';
 import { CourseCard } from '../components/common/CourseCard';
 import { CourseThumbnail } from '../components/common/CourseThumbnail';
@@ -73,7 +73,7 @@ export const StudentDashboard: React.FC = () => {
     try {
       const token = getStoredToken();
       if (!token) return;
-      const res = await fetch('/api/v1/live-classes', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -97,7 +97,7 @@ export const StudentDashboard: React.FC = () => {
         codeOrToken = codeOrToken.split('/live/')[1].split('/')[0];
       }
 
-      const res = await fetch('/api/v1/live-classes/validate-join', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes/validate-join'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

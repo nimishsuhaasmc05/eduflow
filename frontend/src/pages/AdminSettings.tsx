@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Settings, Shield, Cpu, Lock, CheckCircle2 } from 'lucide-react';
 import { StatePanel } from '../components/common/StatePanel';
+import { buildApiUrl } from '../services/api';
 
 export const AdminSettings: React.FC = () => {
   const { getStoredToken } = useAuth();
@@ -21,7 +22,7 @@ export const AdminSettings: React.FC = () => {
     setError(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/admin/settings', {
+      const res = await fetch(buildApiUrl('/api/v1/admin/settings'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
@@ -52,7 +53,7 @@ export const AdminSettings: React.FC = () => {
     setSaved(false);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/admin/settings', {
+      const res = await fetch(buildApiUrl('/api/v1/admin/settings'), {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

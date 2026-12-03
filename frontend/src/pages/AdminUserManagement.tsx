@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Users, Search, Filter, CheckCircle2, XCircle } from 'lucide-react';
 import { StatePanel } from '../components/common/StatePanel';
+import { buildApiUrl } from '../services/api';
 import { Modal } from '../components/common/Modal';
 import { PageHeader } from '../components/common/PageHeader';
 import { BlurText } from '../components/common/ReactBitsPrimitives';
@@ -28,7 +29,7 @@ export const AdminUserManagement: React.FC = () => {
       if (search) params.append('search', search);
       if (roleFilter !== 'all') params.append('role', roleFilter);
 
-      const res = await fetch(`/api/v1/admin/users?${params.toString()}`, {
+      const res = await fetch(buildApiUrl(`/api/v1/admin/users?${params.toString()}`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch user list.`);
@@ -54,7 +55,7 @@ export const AdminUserManagement: React.FC = () => {
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/admin/users/${targetUser.id}/status`, {
+      const res = await fetch(buildApiUrl(`/api/v1/admin/users/${targetUser.id}/status`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -81,7 +82,7 @@ export const AdminUserManagement: React.FC = () => {
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/admin/users/${selectedUser.id}/role`, {
+      const res = await fetch(buildApiUrl(`/api/v1/admin/users/${selectedUser.id}/role`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

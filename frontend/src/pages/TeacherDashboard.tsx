@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { courseApi, aiVideoApi, adaptiveApi, getStoredToken, clearStoredToken } from '../services/api';
+import { courseApi, aiVideoApi, adaptiveApi, buildApiUrl, getStoredToken, clearStoredToken } from '../services/api';
 import { Course } from '../types';
 import { CourseCard } from '../components/common/CourseCard';
 import { AffectiveHeatmap } from '../components/teacher/AffectiveHeatmap';
@@ -69,7 +69,7 @@ export const TeacherDashboard: React.FC = () => {
     setCreateClassLoading(true);
 
     try {
-      const res = await fetch('/api/v1/live-classes', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

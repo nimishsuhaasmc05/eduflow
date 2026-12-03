@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { Video, Users, Clock, CheckCircle2, Radio, UserCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { StatePanel } from '../components/common/StatePanel';
+import { buildApiUrl } from '../services/api';
 
 export const AdminLiveClasses: React.FC = () => {
   const { getStoredToken } = useAuth();
@@ -17,7 +18,7 @@ export const AdminLiveClasses: React.FC = () => {
     setActionError(null);
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/end`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/end`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -36,7 +37,7 @@ export const AdminLiveClasses: React.FC = () => {
     setError(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/admin/live-classes', {
+      const res = await fetch(buildApiUrl('/api/v1/admin/live-classes'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch live class directory.`);

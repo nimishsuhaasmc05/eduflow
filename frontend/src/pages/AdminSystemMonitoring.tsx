@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { BarChart3, Database, Server, Radio, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { StatePanel } from '../components/common/StatePanel';
+import { buildApiUrl } from '../services/api';
 import { PageHeader } from '../components/common/PageHeader';
 import {
   BlurText,
@@ -23,7 +24,7 @@ export const AdminSystemMonitoring: React.FC = () => {
     setError(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/admin/system', {
+      const res = await fetch(buildApiUrl('/api/v1/admin/system'), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch system health.`);

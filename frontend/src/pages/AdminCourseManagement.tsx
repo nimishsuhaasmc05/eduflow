@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { adminApi, courseApi } from '../services/api';
+import { adminApi, buildApiUrl, courseApi } from '../services/api';
 import { BookOpen, Search, Users, Trash2, AlertTriangle, Eye } from 'lucide-react';
 import { StatePanel } from '../components/common/StatePanel';
 import { PageHeader } from '../components/common/PageHeader';
@@ -27,7 +27,7 @@ export const AdminCourseManagement: React.FC = () => {
       if (search) params.append('search', search);
       if (statusFilter) params.append('status', statusFilter);
 
-      const res = await fetch(`/api/v1/admin/courses?${params.toString()}`, {
+      const res = await fetch(buildApiUrl(`/api/v1/admin/courses?${params.toString()}`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch courses list.`);

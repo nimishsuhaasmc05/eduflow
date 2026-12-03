@@ -22,6 +22,33 @@ export const getBackendOrigin = (apiBaseUrl?: string): string => {
 };
 
 /**
+ * Resolves a backend API path (e.g. `/api/v1/admin/dashboard`) against the configured
+ * `VITE_API_URL` origin so production builds on Netlify target the backend host instead
+ * of the static frontend origin.
+ */
+export const buildApiUrl = (path: string, apiBaseUrl?: string): string => {
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const origin = getBackendOrigin(apiBaseUrl);
+  return origin ? `${origin}${cleanPath}` : cleanPath;
+};
+
+/**
+ * Resolves a backend WebSocket path (e.g. `/api/v1/live-classes/ws/...`) to `ws://` or `wss://`
+ * using the configured backend origin, falling back to `window.location` in same-origin setups.
+ */
+export const buildApiWsUrl = (path: string, apiBaseUrl?: string): string => {
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const origin = getBackendOrigin(apiBaseUrl);
+  if (origin) {
+    if (/^https:\/\//i.test(origin)) return `${origin.replace(/^https:\/\//i, 'wss://')}${cleanPath}`;
+    if (/^http:\/\//i.test(origin)) return `${origin.replace(/^http:\/\//i, 'ws://')}${cleanPath}`;
+  }
+  const wsProto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const host = typeof window !== 'undefined' ? window.location.host : 'localhost:8000';
+  return `${wsProto}//${host}${cleanPath}`;
+};
+
+/**
  * Safely resolves a media URL (avatar, video, thumbnail, attachment) into a browser-usable URL.
  * Returns `null` for missing, empty, or malformed URLs.
  */

@@ -6,7 +6,7 @@ import {
   Layers, TrendingUp, CheckCircle, Award
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { adaptiveApi } from '../services/api';
+import { adaptiveApi, buildApiUrl } from '../services/api';
 import { PageHeader } from '../components/common/PageHeader';
 import { StatCard } from '../components/common/StatCard';
 import { StatePanel } from '../components/common/StatePanel';
@@ -32,7 +32,7 @@ export const AdminDashboard: React.FC = () => {
     try {
       const token = getStoredToken();
       const [res, analyticsRes] = await Promise.allSettled([
-        fetch('/api/v1/admin/dashboard', {
+        fetch(buildApiUrl('/api/v1/admin/dashboard'), {
           headers: { Authorization: `Bearer ${token}` }
         }),
         adaptiveApi.getPlatformAnalytics()

@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAffective } from '../context/AffectiveContext';
 import { AffectiveMetrics, WebcamStatus } from '../types';
 import { getStoredToken } from '../services/api';
+import { buildApiUrl, buildApiWsUrl } from '../utils/media';
 import { StatePanel } from '../components/common/StatePanel';
 import { 
   Camera, CameraOff, Mic, MicOff, Monitor, StopCircle, MessageSquare, 
@@ -651,7 +652,7 @@ export const LiveClassroomView: React.FC = () => {
         setSessionError('Authentication required to enter the live classroom.');
         return;
       }
-      const res = await fetch('/api/v1/live-classes/validate-join', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes/validate-join'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -672,7 +673,7 @@ export const LiveClassroomView: React.FC = () => {
 
         // Register Student Attendance session
         if (user?.role === 'student') {
-          fetch(`/api/v1/live-classes/${data.class_id}/join`, {
+          fetch(buildApiUrl(`/api/v1/live-classes/${data.class_id}/join`), {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}` }
           }).catch((e) => console.warn('Attendance registration error:', e));
@@ -721,7 +722,7 @@ export const LiveClassroomView: React.FC = () => {
   const fetchClassDetails = async (cId: number) => {
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${cId}`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${cId}`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -773,10 +774,9 @@ export const LiveClassroomView: React.FC = () => {
     cleanupAllPeerConnections(peerConnectionsRef.current);
 
     setWsStatus(wsReconnectAttemptsRef.current > 0 ? 'reconnecting' : 'connecting');
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const authToken = getStoredToken();
     const qs = authToken ? `?token=${encodeURIComponent(authToken)}` : '';
-    const wsUrl = `${wsProtocol}//${window.location.host}/api/v1/live-classes/ws/${tokenStr}${qs}`;
+    const wsUrl = buildApiWsUrl(`/api/v1/live-classes/ws/${tokenStr}${qs}`);
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
@@ -967,7 +967,7 @@ export const LiveClassroomView: React.FC = () => {
 
       if (classId) {
         const token = getStoredToken();
-        await fetch(`/api/v1/live-classes/${classId}/start`, {
+        await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/start`), {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` }
         }).catch((e) => console.warn('Backend start status update error:', e));
@@ -1060,7 +1060,7 @@ export const LiveClassroomView: React.FC = () => {
   const fetchAnalytics = async (cId: number) => {
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${cId}/analytics`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${cId}/analytics`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -1083,7 +1083,7 @@ export const LiveClassroomView: React.FC = () => {
     if (!classId) return;
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/student-report/${studentId}`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/student-report/${studentId}`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (res.ok) {
@@ -1106,7 +1106,7 @@ export const LiveClassroomView: React.FC = () => {
       }
 
       const token = getStoredToken();
-      await fetch(`/api/v1/live-classes/${cId}/telemetry`, {
+      await fetch(buildApiUrl(`/api/v1/live-classes/${cId}/telemetry`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1146,7 +1146,7 @@ export const LiveClassroomView: React.FC = () => {
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/ask-ai`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/ask-ai`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1192,7 +1192,7 @@ export const LiveClassroomView: React.FC = () => {
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/quiz/launch`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/quiz/launch`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1232,7 +1232,7 @@ export const LiveClassroomView: React.FC = () => {
     if (!classId || !activeQuiz) return;
     try {
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/quiz/submit`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/quiz/submit`), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1260,7 +1260,7 @@ export const LiveClassroomView: React.FC = () => {
     try {
       intentionalCloseRef.current = true;
       const token = getStoredToken();
-      const res = await fetch(`/api/v1/live-classes/${classId}/end`, {
+      const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/end`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -1270,7 +1270,7 @@ export const LiveClassroomView: React.FC = () => {
         stopLiveBroadcast();
         if (telemetryIntervalRef.current) clearInterval(telemetryIntervalRef.current);
 
-        const reportRes = await fetch(`/api/v1/live-classes/${classId}/report`, {
+        const reportRes = await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/report`), {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (reportRes.ok) {
@@ -1290,7 +1290,7 @@ export const LiveClassroomView: React.FC = () => {
     try {
       if (classId) {
         const token = getStoredToken();
-        await fetch(`/api/v1/live-classes/${classId}/leave`, {
+        await fetch(buildApiUrl(`/api/v1/live-classes/${classId}/leave`), {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` }
         }).catch((e) => console.warn('Leave session error:', e));

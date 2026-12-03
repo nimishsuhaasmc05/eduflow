@@ -7,7 +7,7 @@ import {
   ArrowRight, Shield, AlertCircle, Sparkles, BookOpen, RefreshCw
 } from 'lucide-react';
 
-import { getStoredToken } from '../services/api';
+import { buildApiUrl, getStoredToken } from '../services/api';
 
 interface ClassLobbyDetails {
   class_id: number;
@@ -62,7 +62,7 @@ export const LiveClassLobby: React.FC = () => {
   const validateClassToken = async (tokenStr: string) => {
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/live-classes/validate-join', {
+      const res = await fetch(buildApiUrl('/api/v1/live-classes/validate-join'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -129,7 +129,7 @@ export const LiveClassLobby: React.FC = () => {
     try {
       const token = getStoredToken();
       if (user?.role === 'student') {
-        const res = await fetch(`/api/v1/live-classes/${classDetails.class_id}/join`, {
+        const res = await fetch(buildApiUrl(`/api/v1/live-classes/${classDetails.class_id}/join`), {
           method: 'POST',
           headers: { Authorization: token ? `Bearer ${token}` : '' }
         });

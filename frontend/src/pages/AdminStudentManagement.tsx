@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { GraduationCap, Search, BookOpen, Video, CheckCircle2, XCircle } from 'lucide-react';
 import { StatePanel } from '../components/common/StatePanel';
+import { buildApiUrl } from '../services/api';
 
 export const AdminStudentManagement: React.FC = () => {
   const { getStoredToken } = useAuth();
@@ -18,7 +19,7 @@ export const AdminStudentManagement: React.FC = () => {
       const params = new URLSearchParams();
       if (search) params.append('search', search);
 
-      const res = await fetch(`/api/v1/admin/students?${params.toString()}`, {
+      const res = await fetch(buildApiUrl(`/api/v1/admin/students?${params.toString()}`), {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to fetch student directory.`);
